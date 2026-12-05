@@ -1,0 +1,27 @@
+name: Bug report
+description: Something isn't working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        For security vulnerabilities, please do not open an issue; see
+        SECURITY.md to report privately.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include a minimal code example and the full traceback.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: paseto 3.0.0, Python 3.13, Linux
+    validations:
+      required: true
