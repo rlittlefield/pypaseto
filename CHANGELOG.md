@@ -6,6 +6,34 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `paseto.Builder` and `paseto.Parser`, modeled on the reference
+  implementation (paragonie/paseto) and now the recommended API. Each is
+  fixed to one version (from the key) and one purpose; tokens of any other
+  kind are rejected before any cryptography runs. Secure defaults: tokens
+  expire after one hour unless `exp` is set, and the Parser rejects tokens
+  without `exp` unless created with `non_expiring=True`.
+- Validation rules in `paseto.rules`: `NotExpired`, `ValidAt`, `IssuedBy`,
+  `ForAudience`, `Subject`, `IdentifiedBy` and `FooterJSON`, plus custom
+  rules. Time rules take an optional `leeway` for clock skew.
+- `paseto.Token`, returned by `Parser.parse()`, with typed accessors for the
+  registered claims.
+- `paseto.KeyRing`: several keys for one version and purpose, selected by
+  the `kid` in a token's JSON footer. Keys of the wrong version or purpose
+  are rejected, and an unknown or missing `kid` fails.
+- `paseto.RuleViolation` (now the base of `PasetoTokenExpired`, which is
+  still a `PasetoValidationError`) and `paseto.KeyNotFoundException`.
+- Implicit assertions given as a dict are JSON-encoded exactly as PHP's
+  `json_encode()` does, so they interoperate with paragonie/paseto.
+- `scripts/php_interop/run.py`, a Docker-based cross-check against
+  paragonie/paseto.
+
+The existing `create()` / `parse()` functions are unchanged.
+
+### Fixed
+- Experimental v5/v6 reported that they don't support implicit assertions,
+  although they do.
+
 ## [3.0.1] - 2026-12-05
 
 The first 3.x release on PyPI. **3.0.0 was tagged on GitHub but never
