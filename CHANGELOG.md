@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-05
+
 ### Added
 - PASERK key serialization (`paseto.paserk`) for v2, v3 and v4: `local`,
   `public` and `secret` keys, and their `lid` / `pid` / `sid` IDs. Also
@@ -134,7 +136,8 @@ if you're upgrading from 2.x, read them, including the breaking changes.
 - Adding support for python 3.11 and 3.12
 - Dependency updates for pendulum, pysodium, pycryptodomex
 
-[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/rlittlefield/pypaseto/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/rlittlefield/pypaseto/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/rlittlefield/pypaseto/compare/c2c231d...v3.0.0
 [2.0.0]: https://pypi.org/project/paseto/2.0.0/
