@@ -6,26 +6,7 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-- **Experimental** support for PASETO v5 and v6 (post-quantum ML-DSA
-  `public` tokens) under `paseto.experimental`. Importing it emits a
-  `PasetoExperimentalWarning`; it is exempt from semantic versioning and may
-  change in any release. `public` tokens need `pip install "paseto[experimental]"`
-  (`cryptography>=48`).
-- `paseto.PasetoExperimentalWarning`.
-
-### Fixed
-- v3: an invalid public key (not a point on P-384) raises `PasetoException`
-  instead of a raw `ValueError`. Public keys are now imported as SEC1 points
-  by pycryptodome rather than through a hand-built DER prefix.
-- v3: keys on other curves (e.g. a P-256 or Ed25519 PEM) are rejected when
-  the key is constructed, with a clear `PasetoException`. Previously they
-  were accepted and failed later in `sign`/`verify` with misleading errors
-  (or a raw `ValueError`).
-- v3: public keys given as an uncompressed (97-byte) SEC1 point are accepted
-  and normalized to the compressed form.
-
-## [3.0.0]
+## [3.0.0] - 2026-12-05
 
 ### Security
 - Reject non-canonical base64 in tokens (padding, or non-zero trailing bits).
@@ -61,6 +42,15 @@ follows [Semantic Versioning](https://semver.org/).
 - Empty payloads no longer fail with "Encryption failed".
 - Truncated tokens raise `PasetoException`.
 - Key `repr()` no longer includes key material.
+- v3: an invalid public key (not a point on P-384) raises `PasetoException`
+  instead of a raw `ValueError`. Public keys are now imported as SEC1 points
+  by pycryptodome rather than through a hand-built DER prefix.
+- v3: keys on other curves (e.g. a P-256 or Ed25519 PEM) are rejected when
+  the key is constructed, with a clear `PasetoException`. Previously they
+  were accepted and failed later in `sign`/`verify` with misleading errors
+  (or a raw `ValueError`).
+- v3: public keys given as an uncompressed (97-byte) SEC1 point are accepted
+  and normalized to the compressed form.
 
 ### Added
 - Python 3.13 and 3.14 support; macOS is tested again.
@@ -69,6 +59,12 @@ follows [Semantic Versioning](https://semver.org/).
 - Type hints and a `py.typed` marker; `paseto.__version__`.
 - Test vectors synced with paseto-standard/test-vectors, including
   signing from the vector secret keys.
+- **Experimental** support for PASETO v5 and v6 (post-quantum ML-DSA
+  `public` tokens) under `paseto.experimental`. Importing it emits a
+  `PasetoExperimentalWarning`; it is exempt from semantic versioning and may
+  change in any release. `public` tokens need `pip install "paseto[experimental]"`
+  (`cryptography>=48`).
+- `paseto.PasetoExperimentalWarning`.
 
 ## [2.0.0] - 2024-06-04
 - Dropping support for python 3.7
@@ -76,5 +72,5 @@ follows [Semantic Versioning](https://semver.org/).
 - Dependency updates for pendulum, pysodium, pycryptodomex
 
 [Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.0.0...HEAD
-[3.0.0]: https://github.com/rlittlefield/pypaseto/compare/v2.0.0...v3.0.0
-[2.0.0]: https://github.com/rlittlefield/pypaseto/releases/tag/v2.0.0
+[3.0.0]: https://github.com/rlittlefield/pypaseto/compare/c2c231d...v3.0.0
+[2.0.0]: https://pypi.org/project/paseto/2.0.0/
