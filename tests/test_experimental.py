@@ -112,14 +112,19 @@ def test_local_matches_reference(protocol, m, f, i):
 
 def test_v5_aes_ctr_counter_carries_across_128_bits():
     """Common.md: the counter is a full 128-bit big-endian integer."""
-    ek = bytes(32)
-    n2 = bytes.fromhex("000000000000000000000000ffffffff")
-    stream = AES.new(ek, AES.MODE_CTR, nonce=b"", initial_value=n2).encrypt(bytes(32))
-    ecb = AES.new(ek, AES.MODE_ECB)
-    expected = ecb.encrypt(n2) + ecb.encrypt(
-        bytes.fromhex("00000000000000000000000100000000")
+
+    def ctr(initial: str, length: int) -> bytes:
+        return AES.new(
+            bytes(32), AES.MODE_CTR, nonce=b"", initial_value=bytes.fromhex(initial)
+        ).encrypt(bytes(length))
+
+    # the second keystream block must come from the carried counter value
+    assert ctr("000000000000000000000000ffffffff", 32) == ctr(
+        "000000000000000000000000ffffffff", 16
+    ) + ctr("00000000000000000000000100000000", 16)
+    assert ctr("000000000000000000000000000000ff", 32)[16:] == ctr(
+        "00000000000000000000000000000100", 16
     )
-    assert stream == expected
 
 
 @pytest.mark.parametrize(
