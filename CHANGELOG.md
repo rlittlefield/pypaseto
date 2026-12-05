@@ -14,6 +14,11 @@ follows [Semantic Versioning](https://semver.org/).
   (`cryptography>=48`).
 - `paseto.PasetoExperimentalWarning`.
 
+### Fixed
+- v3: an invalid public key (not a point on P-384) raises `PasetoException`
+  instead of a raw `ValueError`. Public keys are now imported as SEC1 points
+  by pycryptodome rather than through a hand-built DER prefix.
+
 ## [3.0.0]
 
 ### Security
