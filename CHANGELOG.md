@@ -6,7 +6,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [3.0.0] - 2026-12-05
+## [3.0.1] - 2026-12-05
+
+The first 3.x release on PyPI. **3.0.0 was tagged on GitHub but never
+published to PyPI**: its release workflow failed before publishing. 3.0.1
+contains everything in the
+[3.0.0 notes](https://github.com/rlittlefield/pypaseto/blob/main/CHANGELOG.md#300---2026-12-05-not-published-to-pypi);
+if you're upgrading from 2.x, read them, including the breaking changes.
+
+### Fixed
+- Release workflow: the tag/version check compared against color-coded
+  `uv` output, which failed the 3.0.0 release. (No library code changed.)
+
+## [3.0.0] - 2026-12-05 (not published to PyPI)
 
 ### Security
 - Reject non-canonical base64 in tokens (padding, or non-zero trailing bits).
@@ -71,6 +83,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Adding support for python 3.11 and 3.12
 - Dependency updates for pendulum, pysodium, pycryptodomex
 
-[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/rlittlefield/pypaseto/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/rlittlefield/pypaseto/compare/c2c231d...v3.0.0
 [2.0.0]: https://pypi.org/project/paseto/2.0.0/
