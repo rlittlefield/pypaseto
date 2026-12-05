@@ -22,12 +22,25 @@ def b64encode(data: bytes) -> bytes:
 
 
 def b64decode(data: bytes | str) -> bytes:
+    """
+    Strict, canonical, unpadded base64url decoding.
+
+    PASETO requires rejecting padding, characters outside the base64url
+    alphabet, and non-canonical encodings (non-zero trailing bits). Accepting
+    them would let an attacker produce many distinct token strings that all
+    decode to the same authenticated token.
+    """
     if isinstance(data, str):
         data = data.encode()
     try:
-        return base64.urlsafe_b64decode(data + b"=" * (-len(data) % 4))
+        decoded = base64.b64decode(
+            data + b"=" * (-len(data) % 4), altchars=b"-_", validate=True
+        )
     except (binascii.Error, ValueError) as e:
         raise PasetoException("Invalid encoding detected") from e
+    if b64encode(decoded) != data:
+        raise PasetoException("Invalid encoding detected")
+    return decoded
 
 
 class PasetoMessage:
