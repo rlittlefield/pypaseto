@@ -156,3 +156,14 @@ def test_high_s_signatures_still_verify():
     flipped = bytes(PasetoMessage(message.header, data + high, message.footer))
     assert flipped != token
     assert ProtocolVersion3.verify(flipped, secret.get_public_key()) == b"{}"
+
+
+def test_p384_order_matches_upstream_libraries():
+    # The constant used for low-S normalization must be the P-384 group
+    # order; check it against both crypto libraries rather than trust it.
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from paseto.protocols.v3 import P384_ORDER
+
+    assert ec.SECP384R1().group_order == P384_ORDER
+    assert ECC.generate(curve="P-384")._curve.order == P384_ORDER
