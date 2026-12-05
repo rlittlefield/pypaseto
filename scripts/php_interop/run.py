@@ -137,6 +137,10 @@ def main() -> int:
         }
         (work / "cases.json").write_text(json.dumps(cases))
         command = (
+            # paragonie/paseto needs PHP's gmp extension, which the composer
+            # image doesn't include; build it with the image's own helper.
+            "apk add -q --no-cache gmp-dev $PHPIZE_DEPS >/dev/null && "
+            "docker-php-ext-install -j2 gmp >/dev/null 2>&1 && "
             f"composer require -q --no-interaction {PHP_PACKAGE} && "
             "composer show paragonie/paseto | grep -E '^versions' && "
             "php interop.php /app"
