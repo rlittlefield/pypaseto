@@ -1,6 +1,9 @@
 import secrets
 
+import pytest
+
 import paseto
+from paseto.exceptions import PasetoException
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from paseto.keys.symmetric_key import SymmetricKey
 from paseto.protocols.v3 import ProtocolVersion3
@@ -70,3 +73,12 @@ def test_key_gen():
 
     pk = asymmmetric2.get_public_key()
     assert isinstance(pk, AsymmetricPublicKey)
+
+
+def test_verify_rejects_invalid_public_key_point():
+    secret = ProtocolVersion3.generate_asymmetric_secret_key()
+    token = ProtocolVersion3.sign(b"{}", secret)
+    # right length and prefix, but not a point on P-384
+    bogus = AsymmetricPublicKey(b"\x02" + b"\xff" * 48, ProtocolVersion3)
+    with pytest.raises(PasetoException):
+        ProtocolVersion3.verify(token, bogus)

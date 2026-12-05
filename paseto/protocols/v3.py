@@ -24,8 +24,6 @@ if TYPE_CHECKING:
     from paseto.keys.asymmetric_key import AsymmetricSecretKey
     from paseto.keys.symmetric_key import SymmetricKey
 
-DER_PREFIX = b"""0F0\x10\x06\x07*\x86H\xce=\x02\x01\x06\x05+\x81\x04\x00"\x032\x00"""
-
 
 class ProtocolVersion3(Protocol):
     symmetric_key_byte_length = 32
@@ -149,7 +147,11 @@ class ProtocolVersion3(Protocol):
         pubkey = key.get_public_key()
         if len(pubkey.key) != 49:
             raise PasetoException("Invalid public key length")
-        ecc_key = ECC.import_key(DER_PREFIX + pubkey.key)
+        try:
+            # 49-byte compressed SEC1 point, as the v3 spec requires
+            ecc_key = ECC.import_key(pubkey.key, curve_name="P-384")
+        except ValueError as e:
+            raise PasetoException("Invalid public key") from e
         verifier = DSS.new(key=ecc_key, mode="deterministic-rfc6979", encoding="binary")
         hash_obj = SHA384.new(
             pre_auth_encode(pubkey.key, given_header, message, footer, implicit)
