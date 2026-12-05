@@ -121,3 +121,38 @@ def test_public_key_formats_normalized(encode):
     assert public.key == expected
     token = ProtocolVersion3.sign(b"{}", secret)
     assert ProtocolVersion3.verify(token, public) == b"{}"
+
+
+def _s(token: str) -> int:
+    from paseto.helpers import PasetoMessage
+
+    return int.from_bytes(PasetoMessage.from_string(token).payload[-48:], "big")
+
+
+def test_signatures_are_low_s():
+    # paragonie/paseto rejects v3 signatures with s > n/2 (malleable form).
+    # Without normalization about half of all signatures would be high-S.
+    from paseto.protocols.v3 import P384_ORDER
+
+    secret = ProtocolVersion3.generate_asymmetric_secret_key()
+    public = secret.get_public_key()
+    for i in range(64):
+        token = ProtocolVersion3.sign(str(i).encode(), secret).decode()
+        assert _s(token) <= P384_ORDER // 2
+        assert ProtocolVersion3.verify(token.encode(), public) == str(i).encode()
+
+
+def test_high_s_signatures_still_verify():
+    # Tokens signed by earlier pypaseto versions may be high-S; rejecting
+    # them would be a breaking change, so verification still accepts them.
+    from paseto.helpers import PasetoMessage
+    from paseto.protocols.v3 import P384_ORDER
+
+    secret = ProtocolVersion3.generate_asymmetric_secret_key()
+    token = ProtocolVersion3.sign(b"{}", secret)
+    message = PasetoMessage.from_string(token)
+    data, r, s = message.payload[:-96], message.payload[-96:-48], _s(token.decode())
+    high = r + (P384_ORDER - s).to_bytes(48, "big")
+    flipped = bytes(PasetoMessage(message.header, data + high, message.footer))
+    assert flipped != token
+    assert ProtocolVersion3.verify(flipped, secret.get_public_key()) == b"{}"

@@ -20,6 +20,29 @@ from paseto.helpers import PasetoMessage, b64decode, pre_auth_encode, split_foot
 
 from .protocol import Protocol
 
+# Order of the P-384 group (SEC 2 / FIPS 186-5), for low-S normalization.
+P384_ORDER = int(
+    "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf"
+    "581a0db248b0a77aecec196accc52973",
+    16,
+)
+
+
+def _low_s(signature: bytes) -> bytes:
+    """
+    Return the low-S form of an r||s ECDSA signature.
+
+    (r, s) and (r, n - s) are both valid signatures for the same message.
+    paragonie/paseto (the reference implementation) only creates and accepts
+    s <= n/2, so emitting the other form makes about half of all v3 public
+    tokens unverifiable there. pycryptodome has no option for this.
+    """
+    r, s = signature[:48], int.from_bytes(signature[48:], "big")
+    if s > P384_ORDER // 2:
+        s = P384_ORDER - s
+    return r + s.to_bytes(48, "big")
+
+
 if TYPE_CHECKING:
     from paseto.keys.asymmetric_key import AsymmetricSecretKey
     from paseto.keys.symmetric_key import SymmetricKey
@@ -116,7 +139,7 @@ class ProtocolVersion3(Protocol):
         )
         pubkey = key.get_public_key().key
         hash_obj = SHA384.new(pre_auth_encode(pubkey, header, data, footer, implicit))
-        signature = signer.sign(hash_obj)
+        signature = _low_s(signer.sign(hash_obj))
         if len(signature) != 96:
             raise PasetoException("Invalid signature length")
         return bytes(

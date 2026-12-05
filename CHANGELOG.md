@@ -33,6 +33,12 @@ The existing `create()` / `parse()` functions are unchanged.
 ### Fixed
 - Experimental v5/v6 reported that they don't support implicit assertions,
   although they do.
+- v3 `public` tokens: signatures are now always in low-S form. About half
+  of the signatures pypaseto made had a high S value, which
+  paragonie/paseto (the reference implementation) rejects as malleable, so
+  those tokens couldn't be verified there. Both forms are valid ECDSA, and
+  pypaseto still verifies high-S signatures, so existing tokens keep
+  working.
 
 ## [3.0.1] - 2026-12-05
 
