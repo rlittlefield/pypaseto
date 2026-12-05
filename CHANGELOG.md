@@ -13,8 +13,13 @@ follows [Semantic Versioning](https://semver.org/).
   Previously one valid token could be rewritten into other distinct token
   strings that still authenticated and parsed to the same claims. This
   matters if you deduplicate, cache or revoke tokens by their string value.
+  **This is a breaking change** (see below), so it is not backported to 2.x.
 
 ### Breaking
+- Tokens are decoded strictly, as the PASETO spec requires: base64 padding
+  (`=`), non-canonical trailing bits, and characters outside the base64url
+  alphabet are rejected with `PasetoException`. Tokens from non-compliant
+  libraries that pad their base64 will no longer parse.
 - Python 3.10 or newer is required (3.8 and 3.9 are end-of-life).
 - PASETO v2 emits a `DeprecationWarning`; it will be removed in a future
   major version. Use v4.
