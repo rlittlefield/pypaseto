@@ -1,3 +1,5 @@
+# Official PASETO test vectors are kept byte-identical to upstream.
+exclude: ^tests/v[0-9]+_raw_vectors\.json$
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
