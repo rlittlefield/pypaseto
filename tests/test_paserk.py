@@ -25,8 +25,13 @@ KEY_CLASSES = {
 }
 
 
+ENCRYPTED = ("-wrap.pie", "-pw", ".seal")
+
+
 def load_vectors():
     for path in sorted(VECTORS.glob("*.json")):
+        if path.stem.endswith(ENCRYPTED):
+            continue
         version, key_type = path.stem.split(".")
         for case in json.loads(path.read_text())["tests"]:
             yield pytest.param(version, key_type, case, id=case["name"])
@@ -105,8 +110,8 @@ def test_wrong_version_rejected():
     ("value", "message"),
     [
         ("k4.lid.iVtYQDjr5gEijCSjJC3fQaJm7nCeQSeaty0Jixy8dbsk", "key ID"),
-        ("k4.local-wrap.pie.abc", "isn't supported yet"),
-        ("k4.seal.abc", "isn't supported yet"),
+        ("k4.local-wrap.pie.abc", r"use paseto\.paserk\.unwrap\(\)"),
+        ("k4.seal.abc", r"use paseto\.paserk\.unseal\(\)"),
         ("k4.nonsense.abc", "unknown PASERK type"),
         ("k4.local", "has the form"),
         ("k4.local.a.b", "has the form"),
