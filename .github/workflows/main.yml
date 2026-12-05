@@ -72,13 +72,19 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv build
+      # Runs on every build (not only releases) so this step is exercised in PRs.
       - name: Check the release tag matches the package version
-        if: github.event_name == 'release'
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          version="$(uv version --short)"
-          if [ "${TAG#v}" != "$version" ]; then
+          # --color never: FORCE_COLOR would otherwise wrap the version in ANSI codes
+          version="$(uv version --short --color never)"
+          if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+)*([a-z0-9.+-]*)$ ]]; then
+            echo "::error::Could not read a plain package version (got: $version)"
+            exit 1
+          fi
+          echo "Package version: $version"
+          if [ -n "$TAG" ] && [ "${TAG#v}" != "$version" ]; then
             echo "::error::Release tag $TAG does not match package version $version"
             exit 1
           fi
