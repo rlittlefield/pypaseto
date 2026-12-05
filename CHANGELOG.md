@@ -15,6 +15,13 @@ follows [Semantic Versioning](https://semver.org/).
   wrong lengths, invalid keys and Ed25519 secret keys whose public half
   doesn't match the seed. Tested against all official PASERK vectors for
   these types.
+- Encrypted PASERKs: `paseto.paserk.wrap()` / `unwrap()` (`local-wrap.pie`,
+  `secret-wrap.pie`), `password_wrap()` / `password_unwrap()` (`local-pw`,
+  `secret-pw`) and `seal()` / `unseal()` (`seal`) for v2, v3 and v4. Built
+  only from PyNaCl, pycryptodome and the standard library. Password
+  unwrapping refuses Argon2id/PBKDF2 costs above 4x the defaults unless
+  raised explicitly. Tested against all official vectors for these types,
+  and pypaseto's output is opened by paragonie/paserk-php.
 - `KeyRing.add()` now returns the `kid` and defaults it to the key's PASERK
   ID (the `pid` of the public key in a public ring).
 - `paseto.Builder` and `paseto.Parser`, modeled on the reference

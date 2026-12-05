@@ -207,6 +207,41 @@ The same functions are available as `paseto.paserk.serialize()`,
 `local`, `public` and `secret` PASERKs **contain the key**. Never put them
 in a token footer (the Builder rejects that); use the ID instead.
 
+#### Encrypting keys
+
+PASERK can also store a key encrypted, in three ways:
+
+```python
+from paseto import paserk
+
+wrapping_key = SymmetricKey.generate(ProtocolVersion4)
+local_key = SymmetricKey.generate(ProtocolVersion4)
+
+# with another symmetric key: 'k4.local-wrap.pie.…' / 'k4.secret-wrap.pie.…'
+wrapped = paserk.wrap(local_key, wrapping_key)
+local_key = paserk.unwrap(wrapped, wrapping_key)
+
+# with a password (Argon2id for v2/v4, PBKDF2-SHA384 for v3): 'k4.local-pw.…'
+protected = paserk.password_wrap(local_key, "correct horse battery staple")
+local_key = paserk.password_unwrap(
+    protected, "correct horse battery staple", ProtocolVersion4
+)
+
+# to a public key, so only its secret key can open it: 'k4.seal.…'
+sealed = paserk.seal(local_key, secret_key.get_public_key())
+local_key = paserk.unseal(sealed, secret_key)
+```
+
+- Opening always uses the version of the key you pass (or `protocol`), so
+  the string can't choose the algorithm.
+- A password-wrapped PASERK states its own Argon2id or PBKDF2 cost.
+  `password_unwrap()` refuses costs above 4× the defaults before doing any
+  work; raise `max_memlimit`, `max_opslimit` or `max_iterations` if you
+  deliberately use stronger settings.
+- `local-wrap`, `secret-wrap` and `seal` PASERKs are safe in a footer (for
+  example as `wpk`). Password-wrapped ones aren't, since anyone who sees one
+  can guess passwords offline, and the Builder rejects them.
+
 Keys can also be stored as raw unpadded base64url (`key.encode()` and
 `AsymmetricSecretKey.from_encoded_string(...)`), and asymmetric keys
 constructed from PEM/DER (`AsymmetricSecretKey(pem_bytes, ProtocolVersion4)`);
