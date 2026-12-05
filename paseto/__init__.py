@@ -1,5 +1,6 @@
 from importlib.metadata import PackageNotFoundError, version
 
+from paseto import paserk
 from paseto.builder import Builder
 from paseto.exceptions import (
     InvalidPurposeException,
@@ -39,4 +40,5 @@ __all__ = [
     "__version__",
     "create",
     "parse",
+    "paserk",
 ]

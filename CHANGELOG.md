@@ -7,6 +7,16 @@ follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- PASERK key serialization (`paseto.paserk`) for v2, v3 and v4: `local`,
+  `public` and `secret` keys, and their `lid` / `pid` / `sid` IDs. Also
+  available as `key.to_paserk()`, `key.paserk_id()` and
+  `SymmetricKey.from_paserk(...)` (and the asymmetric key classes).
+  Loading requires the expected version, and rejects malformed strings,
+  wrong lengths, invalid keys and Ed25519 secret keys whose public half
+  doesn't match the seed. Tested against all official PASERK vectors for
+  these types.
+- `KeyRing.add()` now returns the `kid` and defaults it to the key's PASERK
+  ID (the `pid` of the public key in a public ring).
 - `paseto.Builder` and `paseto.Parser`, modeled on the reference
   implementation (paragonie/paseto) and now the recommended API. Each is
   fixed to one version (from the key) and one purpose; tokens of any other

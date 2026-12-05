@@ -7,6 +7,7 @@ from Cryptodome.Hash import SHA384
 from Cryptodome.Protocol.KDF import HKDF
 
 from paseto import _crypto
+from paseto.exceptions import PasetoException
 from paseto.helpers import b64decode, b64encode
 from paseto.protocols.protocol import Protocol
 from paseto.protocols.v2 import ProtocolVersion2
@@ -37,6 +38,28 @@ class SymmetricKey:
             key_material=secrets.token_bytes(protocol.symmetric_key_byte_length),
             protocol=protocol,
         )
+
+    def to_paserk(self) -> str:
+        """This key as a PASERK string (contains the key: keep it secret)."""
+        from paseto import paserk
+
+        return paserk.serialize(self)
+
+    def paserk_id(self) -> str:
+        """This key's PASERK ID (``k4.lid.…``), safe to use as a footer ``kid``."""
+        from paseto import paserk
+
+        return paserk.key_id(self)
+
+    @classmethod
+    def from_paserk(cls, paserk_string: str, protocol: type[Protocol]) -> SymmetricKey:
+        """Load a ``local`` PASERK for the expected protocol version."""
+        from paseto import paserk
+
+        key = paserk.deserialize(paserk_string, protocol)
+        if not isinstance(key, cls):
+            raise PasetoException(f"expected a local PASERK, got {type(key).__name__}")
+        return key
 
     @classmethod
     def v2(cls, key_material: bytes) -> SymmetricKey:
