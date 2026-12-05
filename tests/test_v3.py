@@ -1,12 +1,9 @@
-import json
-
-import pytest
-import paseto
-from unittest import mock
-from paseto.protocols.v3 import ProtocolVersion3
-from paseto.keys.asymmetric_key import AsymmetricSecretKey, AsymmetricPublicKey
-from paseto.keys.symmetric_key import SymmetricKey
 import secrets
+
+import paseto
+from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
+from paseto.keys.symmetric_key import SymmetricKey
+from paseto.protocols.v3 import ProtocolVersion3
 
 
 def test_v3_local_keygen():

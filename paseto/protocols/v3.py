@@ -1,24 +1,28 @@
-import pysodium
-from paseto.helpers import (
-    pre_auth_encode,
-    b64decode,
-    b64encode,
-    validate_and_remove_footer,
-    PasetoMessage,
-    _extract_footer_unsafe,
-    remove_footer,
-)
-from paseto.exceptions import *
-from .protocol import Protocol
+from __future__ import annotations
+
+import hmac
+import secrets
+from hashlib import sha384
+from typing import TYPE_CHECKING
+
+from Cryptodome.Cipher import AES
+from Cryptodome.Hash import SHA384
 from Cryptodome.PublicKey import ECC
 from Cryptodome.Signature import DSS
-from hashlib import sha384
-from Cryptodome.Cipher import AES
-from Cryptodome.Util.Padding import unpad
-import hmac
-from typing import Optional
-import secrets
-from Cryptodome.Hash import SHA384
+
+from paseto.exceptions import (
+    InvalidPurposeException,
+    InvalidVersionException,
+    PasetoException,
+    PasetoValidationError,
+)
+from paseto.helpers import PasetoMessage, b64decode, pre_auth_encode, split_footer
+
+from .protocol import Protocol
+
+if TYPE_CHECKING:
+    from paseto.keys.asymmetric_key import AsymmetricSecretKey
+    from paseto.keys.symmetric_key import SymmetricKey
 
 DER_PREFIX = b"""0F0\x10\x06\x07*\x86H\xce=\x02\x01\x06\x05+\x81\x04\x00"\x032\x00"""
 
@@ -34,13 +38,13 @@ class ProtocolVersion3(Protocol):
     hash_algorithm = sha384
 
     @classmethod
-    def generate_asymmetric_secret_key(cls):
+    def generate_asymmetric_secret_key(cls) -> AsymmetricSecretKey:
         from paseto.keys.asymmetric_key import AsymmetricSecretKey
 
         return AsymmetricSecretKey.generate(protocol=cls)
 
     @classmethod
-    def generate_symmetric_key(cls):
+    def generate_symmetric_key(cls) -> SymmetricKey:
         from paseto.keys.symmetric_key import SymmetricKey
 
         return SymmetricKey.generate(protocol=cls)
@@ -56,11 +60,15 @@ class ProtocolVersion3(Protocol):
         key,
         footer: bytes = b"",
         implicit: bytes = b"",
-        _nonce_for_unit_testing=None,
+        _nonce_for_unit_testing: bytes = b"",
     ):
         if key.protocol is not cls:
             raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
+            )
+        if key.key_type != "local":
+            raise InvalidPurposeException(
+                "The given key is not intended for this purpose."
             )
 
         return cls.aead_encrypt(
@@ -73,7 +81,7 @@ class ProtocolVersion3(Protocol):
         )
 
     @classmethod
-    def decrypt(cls, data, key, footer: Optional[bytes] = None, implicit: bytes = b""):
+    def decrypt(cls, data, key, footer: bytes | None = None, implicit: bytes = b""):
         if key.protocol is not cls:
             raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
@@ -83,11 +91,7 @@ class ProtocolVersion3(Protocol):
                 "The given key is not intended for this purpose."
             )
 
-        if footer is None:
-            footer = _extract_footer_unsafe(data)
-            data = remove_footer(data)
-        else:
-            data = validate_and_remove_footer(data, footer)
+        data, footer = split_footer(data, footer)
 
         return cls.aead_decrypt(
             message=data,
@@ -100,18 +104,17 @@ class ProtocolVersion3(Protocol):
     @classmethod
     def sign(cls, data: bytes, key, footer: bytes = b"", implicit: bytes = b""):
         if key.protocol is not cls:
-            raise PasetoException(
+            raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
+            )
+        if key.key_type != "public_sk":
+            raise InvalidPurposeException(
+                "The given key is not intended for this purpose."
             )
 
         header = cls.header + b".public."
         signer = DSS.new(
             key=key.ecc_key, mode="deterministic-rfc6979", encoding="binary"
-        )
-        verifier = DSS.new(
-            key=key.ecc_key.public_key(),
-            mode="deterministic-rfc6979",
-            encoding="binary",
         )
         pubkey = key.get_public_key().key
         hash_obj = SHA384.new(pre_auth_encode(pubkey, header, data, footer, implicit))
@@ -123,26 +126,26 @@ class ProtocolVersion3(Protocol):
         )
 
     @classmethod
-    def verify(cls, sign_msg: bytes, key, footer: Optional[bytes] = None, implicit=b""):
+    def verify(cls, sign_msg: bytes, key, footer: bytes | None = None, implicit=b""):
         if key.protocol is not cls:
-            raise PasetoException(
+            raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
             )
-        if footer is None:
-            footer = _extract_footer_unsafe(sign_msg)
-        else:
-            sign_msg = validate_and_remove_footer(sign_msg, footer)
-
-        sign_msg = remove_footer(sign_msg)
+        if key.key_type not in ("public_pk", "public_sk"):
+            raise InvalidPurposeException(
+                "The given key is not intended for this purpose."
+            )
+        sign_msg, footer = split_footer(sign_msg, footer)
         expected_header = cls.header + b".public."
         header_length = len(expected_header)
         given_header = sign_msg[:header_length]
-        if not secrets.compare_digest(expected_header, given_header):
+        if not hmac.compare_digest(expected_header, given_header):
             raise PasetoException("Invalid message header.")
         decoded = b64decode(sign_msg[header_length:])
-        decoded_len = len(decoded)
-        message = decoded[: decoded_len - cls.sign_size]
-        signature = decoded[decoded_len - cls.sign_size :]
+        if len(decoded) < cls.sign_size:
+            raise PasetoValidationError("Invalid signature for this message")
+        message = decoded[: -cls.sign_size]
+        signature = decoded[-cls.sign_size :]
         pubkey = key.get_public_key()
         if len(pubkey.key) != 49:
             raise PasetoException("Invalid public key length")
@@ -156,10 +159,9 @@ class ProtocolVersion3(Protocol):
                 hash_obj,
                 signature,
             )
-            return message
         except ValueError as e:
             raise PasetoValidationError("Invalid signature for this message") from e
-        raise PasetoValidationError("Invalid signature for this message")
+        return message
 
     @classmethod
     def aead_encrypt(
@@ -179,8 +181,6 @@ class ProtocolVersion3(Protocol):
         enc_key, auth_key, nonce2 = key.splitV3(nonce)
         cipher = AES.new(enc_key, cls.cipher_mode, initial_value=nonce2, nonce=b"")
         ciphertext = cipher.encrypt(plaintext)
-        if not ciphertext:
-            raise PasetoException("Encryption failed.")
         mac = hmac.new(
             key=auth_key,
             msg=pre_auth_encode(header, nonce, ciphertext, footer, implicit),
@@ -196,15 +196,13 @@ class ProtocolVersion3(Protocol):
     def aead_decrypt(cls, message, header, key, footer=b"", implicit=b""):
         expected_len = len(header)
         given_header = message[:expected_len]
-        if not secrets.compare_digest(header, given_header):
+        if not hmac.compare_digest(header, given_header):
             raise PasetoException("Invalid message header.")
 
-        try:
-            decoded = b64decode(message[expected_len:])
-        except:
-            raise PasetoException("Invalid encoding detected")
+        decoded = b64decode(message[expected_len:])
+        if len(decoded) < cls.nonce_size + cls.mac_size:
+            raise PasetoException("Truncated or invalid token")
 
-        decoded_len = len(decoded)
         nonce = decoded[: cls.nonce_size]
         ciphertext = decoded[cls.nonce_size : -cls.mac_size]
         mac = decoded[-cls.mac_size :]
@@ -214,12 +212,8 @@ class ProtocolVersion3(Protocol):
             msg=pre_auth_encode(header, nonce, ciphertext, footer, implicit),
             digestmod=cls.hash_algorithm,
         ).digest()
-        if not secrets.compare_digest(calc, mac):
+        if not hmac.compare_digest(calc, mac):
             raise PasetoException("Invalid MAC for given ciphertext.")
 
         cipher = AES.new(enc_key, cls.cipher_mode, initial_value=nonce2, nonce=b"")
-        try:
-            plaintext = cipher.decrypt(ciphertext)
-            return plaintext
-        except:
-            raise PasetoException("Encryption failed.")
+        return cipher.decrypt(ciphertext)

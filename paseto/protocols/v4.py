@@ -1,49 +1,66 @@
-import pysodium
-from paseto.helpers import (
-    pre_auth_encode,
-    b64decode,
-    b64encode,
-    validate_and_remove_footer,
-    PasetoMessage,
-    _extract_footer_unsafe,
-    remove_footer,
-)
-from paseto.exceptions import *
-from .protocol import Protocol
-from typing import Optional
-import secrets
+from __future__ import annotations
 
-x = pysodium.crypto_stream_xchacha20_NONCEBYTES
+import hmac
+import secrets
+from typing import TYPE_CHECKING
+
+from paseto import _crypto
+from paseto.exceptions import (
+    InvalidPurposeException,
+    InvalidVersionException,
+    PasetoException,
+)
+from paseto.helpers import PasetoMessage, b64decode, pre_auth_encode, split_footer
+
+from .protocol import Protocol
+
+if TYPE_CHECKING:
+    from paseto.keys.asymmetric_key import AsymmetricSecretKey
+    from paseto.keys.symmetric_key import SymmetricKey
 
 
 class ProtocolVersion4(Protocol):
     symmetric_key_byte_length = 32
     nonce_size = 32
     mac_size = 32
-    sign_size = pysodium.crypto_sign_BYTES
+    sign_size = _crypto.SIGN_BYTES
     header = b"v4"
+    supports_implicit_assertions = True
 
     @classmethod
-    def generate_asymmetric_secret_key(cls):
+    def generate_asymmetric_secret_key(cls) -> AsymmetricSecretKey:
         from paseto.keys.asymmetric_key import AsymmetricSecretKey
 
         return AsymmetricSecretKey.generate(protocol=cls)
 
     @classmethod
-    def generate_symmetric_key(cls):
+    def generate_symmetric_key(cls) -> SymmetricKey:
         from paseto.keys.symmetric_key import SymmetricKey
 
         return SymmetricKey.generate(protocol=cls)
 
     @classmethod
-    def encrypt(cls, data, key, footer=b"", implicit=b""):
+    def encrypt(
+        cls, data: bytes, key, footer: bytes = b"", implicit: bytes = b""
+    ) -> bytes:
         return cls._encrypt(data, key, footer, implicit)
 
     @classmethod
-    def _encrypt(cls, data, key, footer=b"", implicit=b"", _nonce_for_unit_testing=b""):
+    def _encrypt(
+        cls,
+        data: bytes,
+        key,
+        footer: bytes = b"",
+        implicit: bytes = b"",
+        _nonce_for_unit_testing: bytes = b"",
+    ) -> bytes:
         if key.protocol is not cls:
             raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
+            )
+        if key.key_type != "local":
+            raise InvalidPurposeException(
+                "The given key is not intended for this purpose."
             )
         return cls.aead_encrypt(
             plaintext=data,
@@ -55,7 +72,13 @@ class ProtocolVersion4(Protocol):
         )
 
     @classmethod
-    def decrypt(cls, data, key, footer: Optional[bytes] = None, implicit: bytes = b""):
+    def decrypt(
+        cls,
+        data: bytes,
+        key,
+        footer: bytes | None = None,
+        implicit: bytes = b"",
+    ) -> bytes:
         if key.protocol is not cls:
             raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
@@ -65,12 +88,7 @@ class ProtocolVersion4(Protocol):
                 "The given key is not intended for this purpose."
             )
 
-        if footer is None:
-            footer = _extract_footer_unsafe(data)
-            data = remove_footer(data)
-        else:
-            data = validate_and_remove_footer(data, footer)
-
+        data, footer = split_footer(data, footer)
         return cls.aead_decrypt(
             message=data,
             header=cls.header + b".local.",
@@ -85,21 +103,21 @@ class ProtocolVersion4(Protocol):
         plaintext: bytes,
         header: bytes,
         key,
-        footer=b"",
-        implicit=b"",
-        _nonce_for_unit_testing=b"",
-    ):
+        footer: bytes = b"",
+        implicit: bytes = b"",
+        _nonce_for_unit_testing: bytes = b"",
+    ) -> bytes:
         if _nonce_for_unit_testing:
             nonce = _nonce_for_unit_testing
         else:
             nonce = secrets.token_bytes(cls.nonce_size)
 
         enc_key, auth_key, nonce2 = key.splitV4(nonce)
-        ciphertext = pysodium.crypto_stream_xchacha20_xor(plaintext, nonce2, enc_key)
-        if not ciphertext:
-            raise PasetoException("Encryption failed")
-        mac = pysodium.crypto_generichash(
-            pre_auth_encode(header, nonce, ciphertext, footer, implicit), auth_key
+        ciphertext = _crypto.xchacha20_xor(plaintext, nonce2, enc_key)
+        mac = _crypto.generichash(
+            pre_auth_encode(header, nonce, ciphertext, footer, implicit),
+            key=auth_key,
+            outlen=cls.mac_size,
         )
 
         return bytes(
@@ -109,83 +127,95 @@ class ProtocolVersion4(Protocol):
         )
 
     @classmethod
-    def aead_decrypt(cls, message, header, key, footer="", implicit=""):
+    def aead_decrypt(
+        cls,
+        message: bytes,
+        header: bytes,
+        key,
+        footer: bytes = b"",
+        implicit: bytes = b"",
+    ) -> bytes:
         expected_len = len(header)
         given_header = message[:expected_len]
-        if not secrets.compare_digest(header, given_header):
+        if not hmac.compare_digest(header, given_header):
             raise PasetoException("Invalid message header.")
 
-        try:
-            decoded = b64decode(message[expected_len:])
-        except:
-            raise PasetoException("Invalid encoding detected")
+        decoded = b64decode(message[expected_len:])
+        if len(decoded) < cls.nonce_size + cls.mac_size:
+            raise PasetoException("Truncated or invalid token")
 
-        decoded_len = len(decoded)
         nonce = decoded[: cls.nonce_size]
         ciphertext = decoded[cls.nonce_size : -cls.mac_size]
         mac = decoded[-cls.mac_size :]
         enc_key, auth_key, nonce2 = key.splitV4(nonce)
-        calc = pysodium.crypto_generichash(
-            pre_auth_encode(header, nonce, ciphertext, footer, implicit), auth_key
+        calc = _crypto.generichash(
+            pre_auth_encode(header, nonce, ciphertext, footer, implicit),
+            key=auth_key,
+            outlen=cls.mac_size,
         )
-        if not secrets.compare_digest(calc, mac):
+        if not hmac.compare_digest(calc, mac):
             raise PasetoException("Invalid MAC for given ciphertext.")
 
-        plaintext = pysodium.crypto_stream_xchacha20_xor(ciphertext, nonce2, enc_key)
-        if not plaintext:
-            raise PasetoException("Encryption failed.")
-        return plaintext
+        return _crypto.xchacha20_xor(ciphertext, nonce2, enc_key)
 
     @classmethod
-    def sign(cls, data: bytes, key, footer: bytes = b"", implicit: bytes = b""):
+    def sign(
+        cls, data: bytes, key, footer: bytes = b"", implicit: bytes = b""
+    ) -> bytes:
         if key.protocol is not cls:
-            raise PasetoException(
+            raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
+            )
+        if key.key_type != "public_sk":
+            raise InvalidPurposeException(
+                "The given key is not intended for this purpose."
             )
 
         header = cls.header + b".public."
-
-        signature = pysodium.crypto_sign_detached(
+        signature = _crypto.sign_detached(
             pre_auth_encode(header, data, footer, implicit), key.key
         )
-
         return bytes(
             PasetoMessage(header=header, payload=data + signature, footer=footer)
         )
 
     @classmethod
     def verify(
-        cls, sign_msg: bytes, key, footer: Optional[bytes] = None, implicit: bytes = b""
-    ):
+        cls,
+        sign_msg: bytes,
+        key,
+        footer: bytes | None = None,
+        implicit: bytes = b"",
+    ) -> bytes:
         if key.protocol is not cls:
-            raise PasetoException(
+            raise InvalidVersionException(
                 "The given key is not intended for this version of PASETO."
             )
-        key = key.get_public_key()
-        if footer is None:
-            footer = _extract_footer_unsafe(sign_msg)
-            sign_msg = remove_footer(sign_msg)
-        else:
-            sign_msg = validate_and_remove_footer(sign_msg, footer)
-            sign_msg = remove_footer(sign_msg)
+        if key.key_type not in ("public_pk", "public_sk"):
+            raise InvalidPurposeException(
+                "The given key is not intended for this purpose."
+            )
+        public_key = key.get_public_key()
+        sign_msg, footer = split_footer(sign_msg, footer)
 
         expected_header = cls.header + b".public."
         header_length = len(expected_header)
         given_header = sign_msg[:header_length]
-        if not secrets.compare_digest(expected_header, given_header):
+        if not hmac.compare_digest(expected_header, given_header):
             raise PasetoException("Invalid message header.")
 
         decoded = b64decode(sign_msg[header_length:])
-        decoded_len = len(decoded)
-        message = decoded[: decoded_len - cls.sign_size]
-        signature = decoded[decoded_len - cls.sign_size :]
+        if len(decoded) < cls.sign_size:
+            raise PasetoException("Invalid signature for this message")
+        message = decoded[: -cls.sign_size]
+        signature = decoded[-cls.sign_size :]
 
         try:
-            pysodium.crypto_sign_verify_detached(
+            _crypto.verify_detached(
                 signature,
                 pre_auth_encode(given_header, message, footer, implicit),
-                key.key,
+                public_key.key,
             )
-        except ValueError:
-            raise PasetoException("Invalid signature for this message")
+        except _crypto.SignatureError as e:
+            raise PasetoException("Invalid signature for this message") from e
         return message

@@ -1,15 +1,14 @@
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
+
 import paseto
-from unittest import mock
-from paseto.protocols.v4 import ProtocolVersion4
-from paseto.protocols.v3 import ProtocolVersion3
-from paseto.exceptions import *
-from paseto.keys.asymmetric_key import AsymmetricSecretKey, AsymmetricPublicKey
+from paseto.exceptions import InvalidVersionException, PasetoException
+from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from paseto.keys.symmetric_key import SymmetricKey
-import secrets
-import pendulum
+from paseto.protocols.v3 import ProtocolVersion3
+from paseto.protocols.v4 import ProtocolVersion4
 
 
 def test_v4_local_keygen():
@@ -54,7 +53,7 @@ def test_create_local_no_v3_key():
 
     assert token.startswith("v4.")
     with pytest.raises(PasetoException):
-        parsed = paseto.parse(test_v3_local_key, token)
+        paseto.parse(test_v3_local_key, token)
 
 
 def test_create_public():
@@ -89,7 +88,7 @@ def test_key_gen():
 
 def test_encrypt():
     key = ProtocolVersion4.generate_symmetric_key()
-    exp = pendulum.now().add(years=1).isoformat()
+    exp = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
     messages = ["test", json.dumps({"data": "this is a signed message", "exp": exp})]
     for message in messages:
         encrypted = ProtocolVersion4.encrypt(data=message.encode(), key=key)

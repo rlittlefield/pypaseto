@@ -28,19 +28,17 @@ claims (currently just the 'exp' expiration registered claim).
 import paseto
 from paseto.keys.symmetric_key import SymmetricKey
 from paseto.protocols.v4 import ProtocolVersion4
+
 my_key = SymmetricKey.generate(protocol=ProtocolVersion4)
 
 # create a paseto token that expires in 5 minutes (300 seconds)
 token = paseto.create(
-    key=my_key,
-    purpose='local',
-    claims={'my claims': [1, 2, 3]},
-    exp_seconds=300
+    key=my_key, purpose="local", claims={"my claims": [1, 2, 3]}, exp_seconds=300
 )
 
 parsed = paseto.parse(
     key=my_key,
-    purpose='local',
+    purpose="local",
     token=token,
 )
 print(parsed)
@@ -54,19 +52,17 @@ encrypted:
 import paseto
 from paseto.keys.asymmetric_key import AsymmetricSecretKey
 from paseto.protocols.v4 import ProtocolVersion4
+
 my_key = AsymmetricSecretKey.generate(protocol=ProtocolVersion4)
 
 # create a paseto token that expires in 5 minutes (300 seconds)
 token = paseto.create(
-    key=my_key,
-    purpose='public',
-    claims={'my claims': [1, 2, 3]},
-    exp_seconds=300
+    key=my_key, purpose="public", claims={"my claims": [1, 2, 3]}, exp_seconds=300
 )
 
 parsed = paseto.parse(
     key=my_key,
-    purpose='public',
+    purpose="public",
     token=token,
 )
 print(parsed)

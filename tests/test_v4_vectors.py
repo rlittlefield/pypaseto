@@ -1,19 +1,12 @@
 import pytest
-import json
-import os
-from binascii import unhexlify
+
 from paseto.protocols.v4 import ProtocolVersion4
-from paseto.keys.symmetric_key import SymmetricKey
-from paseto.keys.asymmetric_key import AsymmetricSecretKey, AsymmetricPublicKey
-from .vector import vector_test
+
+from .vector import load_vectors, vector_ids, vector_test
+
+vectors = load_vectors(4)
 
 
-script_dir = os.path.dirname(__file__)
-file_path = os.path.join(script_dir, "v4_raw_vectors.json")
-with open(file_path) as fh:
-    vectors = json.load(fh)
-
-
-@pytest.mark.parametrize("vector", vectors["tests"])
+@pytest.mark.parametrize("vector", vectors, ids=vector_ids(vectors))
 def test_v4_vectors(vector):
-    return vector_test(protocol=ProtocolVersion4, vector=vector)
+    vector_test(protocol=ProtocolVersion4, vector=vector)
