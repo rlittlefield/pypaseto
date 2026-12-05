@@ -16,10 +16,36 @@ from paseto.protocols.v4 import ProtocolVersion4
 
 P384_SCALAR_BYTES = 48
 P384_COMPRESSED_POINT_BYTES = 49
+P384_UNCOMPRESSED_POINT_BYTES = 97
 
 
 def _is_ed25519(protocol: type[Protocol]) -> bool:
     return protocol is ProtocolVersion2 or protocol is ProtocolVersion4
+
+
+def _import_p384(key_material: bytes, what: str) -> EccKey:
+    """
+    Load a P-384 key for v3 with pycryptodome: a raw SEC1 point (49-byte
+    compressed or 97-byte uncompressed) or PEM/DER. Any other curve is
+    rejected here, rather than failing later in sign/verify.
+    """
+    is_sec1_point = (
+        len(key_material) == P384_COMPRESSED_POINT_BYTES
+        and key_material[:1] in (b"\x02", b"\x03")
+    ) or (
+        len(key_material) == P384_UNCOMPRESSED_POINT_BYTES
+        and key_material[:1] == b"\x04"
+    )
+    try:
+        if is_sec1_point:
+            key = ECC.import_key(key_material, curve_name="P-384")
+        else:
+            key = ECC.import_key(key_material)
+    except ValueError as e:
+        raise PasetoException(f"Invalid v3 {what}") from e
+    if key.curve != "NIST P-384":
+        raise PasetoException(f"v3 keys must be on P-384, not {key.curve}")
+    return key
 
 
 def _protocol_hook(hook: Callable[..., bytes], *args: bytes) -> bytes:
@@ -46,7 +72,8 @@ class AsymmetricSecretKey:
 
     v2/v4 (Ed25519): accepts a 64-byte libsodium secret key, a 32-byte seed,
     or a PEM/DER (PKCS#8) key.
-    v3 (P-384): accepts a 48-byte big-endian secret scalar, or a PEM/DER key.
+    v3 (P-384): accepts a 48-byte big-endian secret scalar, or a P-384
+    PEM/DER key.
     """
 
     key_type = "public_sk"
@@ -75,15 +102,15 @@ class AsymmetricSecretKey:
                 key_material = _crypto.sign_seed_keypair(ed_key.seed)[1]
         elif protocol is ProtocolVersion3:
             if len(key_material) == P384_SCALAR_BYTES:
-                self.ecc_key: EccKey = ECC.construct(
-                    curve="NIST P-384",
-                    d=int.from_bytes(key_material, byteorder="big"),
-                )
-            else:
                 try:
-                    self.ecc_key = ECC.import_key(key_material)
-                except ValueError as e:
+                    self.ecc_key: EccKey = ECC.construct(
+                        curve="NIST P-384",
+                        d=int.from_bytes(key_material, byteorder="big"),
+                    )
+                except ValueError as e:  # scalar out of range
                     raise PasetoException("Invalid v3 secret key") from e
+            else:
+                self.ecc_key = _import_p384(key_material, "secret key")
                 if not self.ecc_key.has_private():
                     raise PasetoException("A public key was given as a secret key")
         else:
@@ -160,7 +187,8 @@ class AsymmetricPublicKey:
 
     v2/v4 (Ed25519): accepts the 32-byte public key, its 64-char hex form, or
     a PEM/DER (SubjectPublicKeyInfo) key.
-    v3 (P-384): accepts the 49-byte compressed point, or a PEM/DER public key.
+    v3 (P-384): accepts a compressed (49-byte) or uncompressed (97-byte) SEC1
+    point, or a P-384 PEM/DER public key; stored as the compressed point.
     """
 
     key_type = "public_pk"
@@ -187,14 +215,12 @@ class AsymmetricPublicKey:
                     ) from e
                 key_material = ed_key.public_key().export_key(format="raw")
         elif protocol is ProtocolVersion3:
-            if key_length != P384_COMPRESSED_POINT_BYTES:
-                try:
-                    ecc_key = ECC.import_key(key_material)
-                except ValueError as e:
-                    raise PasetoException("Invalid v3 public key") from e
-                key_material = ecc_key.public_key().export_key(
-                    format="SEC1", compress=True
-                )
+            # always store the 49-byte compressed point the v3 spec signs over
+            key_material = (
+                _import_p384(key_material, "public key")
+                .public_key()
+                .export_key(format="SEC1", compress=True)
+            )
         else:
             key_material = _protocol_hook(protocol._load_public_key, key_material)
 
