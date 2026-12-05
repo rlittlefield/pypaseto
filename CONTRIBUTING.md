@@ -13,7 +13,7 @@ uv run pytest --cov     # ...with coverage
 uv run ruff check .     # lint
 uv run ruff format .    # format
 uv run mypy             # type-check
-uv run pre-commit install   # optional: run lint/format on each commit
+uvx pre-commit install     # optional: run lint/format on each commit
 ```
 
 No system libraries are needed; libsodium ships inside PyNaCl's wheels.
