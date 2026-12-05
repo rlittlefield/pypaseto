@@ -38,11 +38,4 @@ a public issue or pull request.
 
 ## Releasing (maintainers)
 
-1. Bump `version` in `pyproject.toml` (`uv version --bump minor`, etc.) and
-   move the "Unreleased" changelog entries under the new version.
-2. Merge to `main`.
-3. Publish a GitHub release with tag `vX.Y.Z`. CI verifies the tag matches
-   the package version, attests build provenance for the wheel and sdist,
-   and publishes to PyPI via trusted publishing (with PEP 740 attestations).
-   Don't attach files to the GitHub release: the repository uses immutable
-   releases.
+See [RELEASING.md](RELEASING.md).
