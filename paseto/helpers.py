@@ -1,10 +1,15 @@
-from .exceptions import *
-import secrets
-import struct
+from __future__ import annotations
+
 import base64
+import binascii
+import hmac
+import struct
+
+from .exceptions import PasetoException
 
 
-def pre_auth_encode(*parts):
+def pre_auth_encode(*parts: bytes) -> bytes:
+    """PASETO Pre-Authentication Encoding (PAE)."""
     accumulator = struct.pack("<Q", len(parts))
     for part in parts:
         accumulator += struct.pack("<Q", len(part))
@@ -12,46 +17,63 @@ def pre_auth_encode(*parts):
     return accumulator
 
 
-def b64encode(data):
+def b64encode(data: bytes) -> bytes:
     return base64.urlsafe_b64encode(data).rstrip(b"=")
 
 
-def b64decode(data):
-    return base64.urlsafe_b64decode(data + b"=" * (-len(data) % 4))
+def b64decode(data: bytes | str) -> bytes:
+    """
+    Strict, canonical, unpadded base64url decoding.
+
+    PASETO requires rejecting padding, characters outside the base64url
+    alphabet, and non-canonical encodings (non-zero trailing bits). Accepting
+    them would let an attacker produce many distinct token strings that all
+    decode to the same authenticated token.
+    """
+    if isinstance(data, str):
+        data = data.encode()
+    try:
+        decoded = base64.b64decode(
+            data + b"=" * (-len(data) % 4), altchars=b"-_", validate=True
+        )
+    except (binascii.Error, ValueError) as e:
+        raise PasetoException("Invalid encoding detected") from e
+    if b64encode(decoded) != data:
+        raise PasetoException("Invalid encoding detected")
+    return decoded
 
 
 class PasetoMessage:
-    def __init__(self, header, payload, footer):
+    def __init__(self, header: bytes, payload: bytes, footer: bytes = b"") -> None:
         self.header = header
         self.payload = payload
         self.footer = footer
 
     @classmethod
-    def from_string(cls, tainted: str) -> "PasetoMessage":
-        pieces = tainted.split(".")
+    def from_string(cls, tainted: str | bytes) -> PasetoMessage:
+        if isinstance(tainted, str):
+            tainted = tainted.encode()
+        pieces = tainted.split(b".")
         count = len(pieces)
         if count < 3 or count > 4:
             raise PasetoException("Truncated or invalid token")
 
-        header = ".".join(pieces[:2])
+        header = b".".join(pieces[:2]) + b"."
         payload = b64decode(pieces[2])
-        footer = b64decode(pieces[3]) if count > 3 else ""
+        footer = b64decode(pieces[3]) if count > 3 else b""
         return cls(header, payload, footer)
 
-    def __str__(self):
+    def __bytes__(self) -> bytes:
         message = self.header + b64encode(self.payload)
-        if self.footer == b"":
-            return message.decode()
-        return (message + b"." + b64encode(self.footer)).decode()
-
-    def __bytes__(self):
-        message = self.header + b64encode(self.payload)
-        if self.footer == b"":
+        if not self.footer:
             return message
         return message + b"." + b64encode(self.footer)
 
+    def __str__(self) -> str:
+        return bytes(self).decode()
 
-def _extract_footer_unsafe(token):
+
+def _extract_footer_unsafe(token: bytes | str) -> bytes:
     """
     Gets the footer out of a token. Useful if you need to use the footer to
     determine which key to load up, for example. This is performed on the
@@ -76,9 +98,6 @@ def _extract_footer_unsafe(token):
     footer. Even if the key is the public key, you should NEVER load a key
     out of the footer through this function. It is only suitable to read a
     key-id from the footer, and to then perform a lookup to find the right key.
-
-    :param token:
-    :return:
     """
     if isinstance(token, str):
         token = token.encode()
@@ -88,19 +107,30 @@ def _extract_footer_unsafe(token):
     return b""
 
 
-def remove_footer(token):
+def remove_footer(token: bytes) -> bytes:
     parts = token.split(b".")
     if len(parts) > 3:
         return b".".join(parts[:-1])
     return token
 
 
-def validate_and_remove_footer(payload, footer=b""):
+def validate_and_remove_footer(payload: bytes, footer: bytes = b"") -> bytes:
     if not footer:
         return payload
-    footer = b64encode(footer)
-    footer_len = len(footer)
+    encoded_footer = b64encode(footer)
+    footer_len = len(encoded_footer)
     trailing = payload[-footer_len - 1 :]
-    if not secrets.compare_digest(b"." + footer, trailing):
+    if not hmac.compare_digest(b"." + encoded_footer, trailing):
         raise PasetoException("Invalid message footer")
     return payload[: -footer_len - 1]
+
+
+def split_footer(token: bytes, footer: bytes | None) -> tuple[bytes, bytes]:
+    """
+    Separate a token from its footer. If an expected footer is given it must
+    match the token's footer (constant time); otherwise the token's own
+    footer is used. Returns (token_without_footer, footer).
+    """
+    if footer is None:
+        return remove_footer(token), _extract_footer_unsafe(token)
+    return remove_footer(validate_and_remove_footer(token, footer)), footer

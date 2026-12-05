@@ -1,0 +1,77 @@
+import pytest
+
+import paseto
+from paseto.exceptions import PasetoException
+from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
+from paseto.keys.symmetric_key import SymmetricKey
+from paseto.protocols.v3 import ProtocolVersion3
+from paseto.protocols.v4 import ProtocolVersion4
+
+PROTOCOLS = [ProtocolVersion3, ProtocolVersion4]
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_symmetric_encode_roundtrip(protocol):
+    key = SymmetricKey.generate(protocol)
+    again = SymmetricKey.from_encoded_string(key.encode(), protocol)
+    assert again.key == key.key
+    token = paseto.create(key=key, claims={"x": 1})
+    assert paseto.parse(again, token)["message"] == {"x": 1}
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_asymmetric_encode_roundtrip(protocol):
+    secret = AsymmetricSecretKey.generate(protocol)
+    public = secret.get_public_key()
+
+    secret2 = AsymmetricSecretKey.from_encoded_string(secret.encode(), protocol)
+    public2 = AsymmetricPublicKey.from_encoded_string(public.encode(), protocol)
+    assert secret2.get_public_key().key == public.key
+    assert public2.key == public.key
+
+    token = paseto.create(key=secret2, claims={"x": 1})
+    assert paseto.parse(public2, token)["message"] == {"x": 1}
+
+
+def test_v4_seed_derives_secret_key():
+    """A 32-byte seed previously stored the *public* key."""
+    seed = bytes(range(32))
+    key = AsymmetricSecretKey(seed, ProtocolVersion4)
+    assert len(key.key) == 64
+    assert key.key[:32] == seed
+    token = paseto.create(key=key, claims={})
+    assert paseto.parse(key.get_public_key(), token)
+
+
+def test_v4_public_key_wrong_length():
+    with pytest.raises(PasetoException, match="Public keys must be 32 bytes"):
+        AsymmetricPublicKey(b"short", ProtocolVersion4)
+
+
+def test_v3_public_key_given_as_secret_rejected():
+    pem = AsymmetricSecretKey.generate(ProtocolVersion3).ecc_key.public_key()
+    with pytest.raises(PasetoException):
+        AsymmetricSecretKey(pem.export_key(format="PEM").encode(), ProtocolVersion3)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        SymmetricKey.generate(),
+        AsymmetricSecretKey.generate(),
+        AsymmetricSecretKey.generate().get_public_key(),
+    ],
+)
+def test_repr_hides_key_material(key):
+    assert key.key.hex() not in repr(key)
+    assert "v4" in repr(key)
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_purpose_mismatch_rejected(protocol):
+    local = SymmetricKey.generate(protocol)
+    secret = AsymmetricSecretKey.generate(protocol)
+    with pytest.raises(PasetoException):
+        protocol.sign(b"{}", local)
+    with pytest.raises(PasetoException):
+        protocol.encrypt(b"{}", secret)

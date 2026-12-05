@@ -1,11 +1,11 @@
 import pytest
-from paseto.protocols.protocol import Protocol
-from paseto.protocols.v4 import ProtocolVersion4
-from paseto.protocols.v3 import ProtocolVersion3
-from paseto.protocols.v2 import ProtocolVersion2
-from paseto.keys.symmetric_key import SymmetricKey
-from paseto.exceptions import *
 
+from paseto.exceptions import PasetoException
+from paseto.keys.symmetric_key import SymmetricKey
+from paseto.protocols.protocol import Protocol
+from paseto.protocols.v2 import ProtocolVersion2
+from paseto.protocols.v3 import ProtocolVersion3
+from paseto.protocols.v4 import ProtocolVersion4
 
 v4_lk = ProtocolVersion4.generate_symmetric_key()
 v4_sk = ProtocolVersion4.generate_asymmetric_secret_key()
