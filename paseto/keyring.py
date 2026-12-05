@@ -62,8 +62,19 @@ class KeyRing:
     ) -> KeyRing:
         return cls(protocol, "public", keys)
 
-    def add(self, key: AnyKey, kid: str) -> None:
-        """Add ``key`` under ``kid``. Rejects keys of the wrong version or type."""
+    def add(self, key: AnyKey, kid: str | None = None) -> str:
+        """
+        Add ``key`` under ``kid`` and return the ``kid``. Rejects keys of the
+        wrong version or type.
+
+        Without a ``kid``, the key's PASERK ID is used: its ``lid`` in a
+        ``local`` ring, and the ``pid`` of its public key in a ``public``
+        ring, for secret and public keys alike. That way a signer's ring and
+        a verify-only ring give the same key the same ``kid``. (PASERK
+        isn't defined for v5/v6, so those need an explicit ``kid``.)
+        """
+        if kid is None:
+            kid = self._default_kid(key)
         if not isinstance(kid, str) or not kid:
             raise ValueError("kid must be a non-empty string")
         if kid in self._keys:
@@ -83,6 +94,17 @@ class KeyRing:
                 f"but the key ring is for {self.protocol.header.decode()}"
             )
         self._keys[kid] = key
+        return kid
+
+    def _default_kid(self, key: AnyKey) -> str:
+        from . import paserk
+
+        if isinstance(key, AsymmetricSecretKey):
+            key = key.get_public_key()
+        try:
+            return paserk.key_id(key)
+        except (InvalidVersionException, TypeError) as e:
+            raise ValueError(f"give a kid for this key: {e}") from e
 
     def get(self, kid: str) -> AnyKey:
         """The key for ``kid``. Raises ``KeyNotFoundException`` if there's none."""

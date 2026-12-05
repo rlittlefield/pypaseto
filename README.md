@@ -141,11 +141,18 @@ key rotation:
 ```python
 from paseto import Builder, KeyRing, Parser
 
-ring = KeyRing.local(ProtocolVersion4, {"2025-01": old_key, "2026-01": new_key})
+ring = KeyRing.local(ProtocolVersion4)
+ring.add(old_key)
+kid = ring.add(new_key)  # e.g. 'k4.lid.…', the key's PASERK ID
 
-token = Builder.local(ring).with_footer({"kid": "2026-01"}).encode()
+token = Builder.local(ring).with_footer({"kid": kid}).encode()
 parsed = Parser.local(ring).parse(token)  # selects the key by the footer's kid
 ```
+
+Without an explicit `kid`, `add()` uses the key's [PASERK](#serializing-keys-paserk)
+ID: the `lid` for local keys, and the `pid` of the public key in a public
+ring (so a signer's ring holding secret keys and a verifier's ring holding
+public keys agree). You can also choose your own: `ring.add(key, "2026-01")`.
 
 A key ring holds keys for one version and purpose only, and rejects any
 other key. Parsing fails if the footer's `kid` is missing or unknown; there
@@ -172,23 +179,38 @@ Parser.local(key, implicit_assertions={"tenant": "acme"}).parse(token)
 Dicts are JSON-encoded byte-for-byte as PHP's `json_encode()` does, so
 tokens interoperate with paragonie/paseto.
 
-### Storing and loading keys
+### Serializing keys (PASERK)
 
-Keys can be serialized as unpadded base64url and loaded again:
+[PASERK](https://github.com/paseto-standard/paserk) is the standard string
+format for PASETO keys, shared with other PASETO libraries (v2, v3 and v4):
 
 ```python
-from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
+from paseto.keys.asymmetric_key import AsymmetricSecretKey
+from paseto.keys.symmetric_key import SymmetricKey
 from paseto.protocols.v4 import ProtocolVersion4
 
-encoded = secret_key.encode()
-secret_key = AsymmetricSecretKey.from_encoded_string(encoded, ProtocolVersion4)
-public_key = AsymmetricPublicKey.from_encoded_string(
-    secret_key.get_public_key().encode(), ProtocolVersion4
-)
+secret_key = AsymmetricSecretKey.generate(protocol=ProtocolVersion4)
+stored = secret_key.to_paserk()  # 'k4.secret.…': store it like the key itself
+secret_key = AsymmetricSecretKey.from_paserk(stored, ProtocolVersion4)
+
+public_paserk = secret_key.get_public_key().to_paserk()  # 'k4.public.…'
+local_paserk = SymmetricKey.generate(ProtocolVersion4).to_paserk()  # 'k4.local.…'
+
+secret_key.get_public_key().paserk_id()  # 'k4.pid.…': safe to share, e.g. as a kid
 ```
 
-Asymmetric keys can also be constructed from PEM/DER (`AsymmetricSecretKey(pem_bytes,
-ProtocolVersion4)`); v4 secret keys also accept a 32-byte Ed25519 seed.
+Loading always takes the version you expect: a `k3.…` string is rejected
+when `ProtocolVersion4` is given, so the string can't choose the algorithm.
+The same functions are available as `paseto.paserk.serialize()`,
+`deserialize()` and `key_id()`.
+
+`local`, `public` and `secret` PASERKs **contain the key**. Never put them
+in a token footer (the Builder rejects that); use the ID instead.
+
+Keys can also be stored as raw unpadded base64url (`key.encode()` and
+`AsymmetricSecretKey.from_encoded_string(...)`), and asymmetric keys
+constructed from PEM/DER (`AsymmetricSecretKey(pem_bytes, ProtocolVersion4)`);
+v4 secret keys also accept a 32-byte Ed25519 seed.
 
 ### The legacy `create` / `parse` API
 

@@ -122,6 +122,30 @@ class AsymmetricSecretKey:
     def __repr__(self) -> str:
         return f"<AsymmetricSecretKey {self.protocol.header.decode()}>"
 
+    def to_paserk(self) -> str:
+        """This key as a PASERK string (contains the key: keep it secret)."""
+        from paseto import paserk
+
+        return paserk.serialize(self)
+
+    def paserk_id(self) -> str:
+        """This key's PASERK ID (``k4.sid.…``), safe to use as a footer ``kid``."""
+        from paseto import paserk
+
+        return paserk.key_id(self)
+
+    @classmethod
+    def from_paserk(
+        cls, paserk_string: str, protocol: type[Protocol]
+    ) -> AsymmetricSecretKey:
+        """Load a ``secret`` PASERK for the expected protocol version."""
+        from paseto import paserk
+
+        key = paserk.deserialize(paserk_string, protocol)
+        if not isinstance(key, cls):
+            raise PasetoException(f"expected a secret PASERK, got {type(key).__name__}")
+        return key
+
     @classmethod
     def v2(cls, key_material: bytes) -> AsymmetricSecretKey:
         return cls(key_material=key_material, protocol=ProtocolVersion2)
@@ -229,6 +253,30 @@ class AsymmetricPublicKey:
 
     def __repr__(self) -> str:
         return f"<AsymmetricPublicKey {self.protocol.header.decode()}>"
+
+    def to_paserk(self) -> str:
+        """This key as a PASERK string (contains the key: keep it secret)."""
+        from paseto import paserk
+
+        return paserk.serialize(self)
+
+    def paserk_id(self) -> str:
+        """This key's PASERK ID (``k4.pid.…``), safe to use as a footer ``kid``."""
+        from paseto import paserk
+
+        return paserk.key_id(self)
+
+    @classmethod
+    def from_paserk(
+        cls, paserk_string: str, protocol: type[Protocol]
+    ) -> AsymmetricPublicKey:
+        """Load a ``public`` PASERK for the expected protocol version."""
+        from paseto import paserk
+
+        key = paserk.deserialize(paserk_string, protocol)
+        if not isinstance(key, cls):
+            raise PasetoException(f"expected a public PASERK, got {type(key).__name__}")
+        return key
 
     @classmethod
     def v2(cls, key_material: bytes) -> AsymmetricPublicKey:

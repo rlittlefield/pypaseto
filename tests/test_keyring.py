@@ -53,9 +53,11 @@ def test_kid_checks():
     ring = KeyRing.local(ProtocolVersion4, {"a": key})
     with pytest.raises(ValueError, match="already"):
         ring.add(key, "a")
-    for kid in ("", 1, None):
+    for kid in ("", 1):
         with pytest.raises(ValueError, match="non-empty"):
             ring.add(key, kid)
+    # None means "use the key's PASERK ID"
+    assert ring.add(key, None) == key.paserk_id()
     with pytest.raises(ValueError, match="purpose"):
         KeyRing(ProtocolVersion4, "secret")
 
