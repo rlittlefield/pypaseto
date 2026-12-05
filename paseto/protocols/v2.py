@@ -1,10 +1,7 @@
 from __future__ import annotations
 
 import hmac
-import os
 import secrets
-import sys
-import warnings
 from typing import TYPE_CHECKING
 
 from paseto import _crypto
@@ -13,7 +10,13 @@ from paseto.exceptions import (
     InvalidVersionException,
     PasetoException,
 )
-from paseto.helpers import PasetoMessage, b64decode, pre_auth_encode, split_footer
+from paseto.helpers import (
+    PasetoMessage,
+    b64decode,
+    pre_auth_encode,
+    split_footer,
+    warn_at_caller,
+)
 
 from .protocol import Protocol
 
@@ -27,20 +30,8 @@ V2_DEPRECATION_MESSAGE = (
 )
 
 
-_PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
 def _warn_deprecated() -> None:
-    # Attribute the warning to the first caller outside the paseto package,
-    # so it is shown for both direct protocol use and paseto.create/parse.
-    stacklevel = 2
-    frame = sys._getframe(1)
-    while frame.f_back is not None and os.path.abspath(
-        frame.f_code.co_filename
-    ).startswith(_PACKAGE_DIR + os.sep):
-        frame = frame.f_back
-        stacklevel += 1
-    warnings.warn(V2_DEPRECATION_MESSAGE, DeprecationWarning, stacklevel=stacklevel)
+    warn_at_caller(V2_DEPRECATION_MESSAGE, DeprecationWarning)
 
 
 class ProtocolVersion2(Protocol):

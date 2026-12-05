@@ -5,6 +5,7 @@ from paseto.exceptions import (
     InvalidTokenException,
     InvalidVersionException,
     PasetoException,
+    PasetoExperimentalWarning,
     PasetoTokenExpired,
     PasetoValidationError,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "InvalidTokenException",
     "InvalidVersionException",
     "PasetoException",
+    "PasetoExperimentalWarning",
     "PasetoTokenExpired",
     "PasetoValidationError",
     "__version__",

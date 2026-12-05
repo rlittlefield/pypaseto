@@ -6,6 +6,14 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Experimental** support for PASETO v5 and v6 (post-quantum ML-DSA
+  `public` tokens) under `paseto.experimental`. Importing it emits a
+  `PasetoExperimentalWarning`; it is exempt from semantic versioning and may
+  change in any release. `public` tokens need `pip install "paseto[experimental]"`
+  (`cryptography>=48`).
+- `paseto.PasetoExperimentalWarning`.
+
 ## [3.0.0]
 
 ### Security
