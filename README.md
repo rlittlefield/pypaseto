@@ -28,63 +28,149 @@ wheels (libsodium is bundled in PyNaCl), so no system libraries are needed.
 Usage
 -----
 
-To create/parse paseto tokens, use the `create`/`parse` functions. These will
-automatically handle encoding/decoding the JSON payload for you, and validate
-claims (currently just the `exp` expiration registered claim).
+Build tokens with `paseto.Builder` and read them with `paseto.Parser`. These
+follow the API of [paragonie/paseto](https://github.com/paragonie/paseto),
+the reference implementation, and are secure by default:
+
+- A Builder or Parser handles exactly one protocol version (taken from the
+  key) and one purpose: `local` (encrypted) or `public` (signed). Tokens of
+  any other version or purpose are rejected.
+- Tokens expire after **one hour** unless you set `exp`, and a Parser
+  rejects tokens **without** an `exp` claim. Both can be turned off
+  explicitly with `non_expiring=True`.
+- Registered claims (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`) are
+  type-checked when building, and validated with rules when parsing.
 
 ### Local (symmetric, encrypted) tokens
 
 ```python
-import paseto
+from datetime import timedelta
+
+from paseto import Builder, Parser
 from paseto.keys.symmetric_key import SymmetricKey
 from paseto.protocols.v4 import ProtocolVersion4
+from paseto.rules import ForAudience, IssuedBy
 
-my_key = SymmetricKey.generate(protocol=ProtocolVersion4)
+key = SymmetricKey.generate(protocol=ProtocolVersion4)
 
-# create a paseto token that expires in 5 minutes (300 seconds)
-token = paseto.create(
-    key=my_key,
-    purpose="local",
-    claims={"my claims": [1, 2, 3]},
-    exp_seconds=300,
+token = (
+    Builder.local(key)
+    .with_issuer("auth.example.com")
+    .with_audience("api.example.com")
+    .with_subject("user-123")
+    .with_expiration(timedelta(minutes=5))  # default: 1 hour
+    .with_claims({"roles": ["admin"]})
+    .encode()
 )
 
-parsed = paseto.parse(
-    key=my_key,
-    purpose="local",
-    token=token,
+parser = Parser.local(
+    key, rules=[IssuedBy("auth.example.com"), ForAudience("api.example.com")]
 )
-print(parsed)
-# {'message': {'exp': '2026-12-05T16:45:00+00:00', 'my claims': [1, 2, 3]}, 'footer': None}
+parsed = parser.parse(token)  # raises on any failure
+parsed.subject  # 'user-123'
+parsed.get("roles")  # ['admin']
+parsed.expiration  # datetime.datetime(2026, 12, 5, 16, 45, tzinfo=datetime.timezone.utc)
+parsed.claims  # all claims, as a dict
 ```
+
+Builders are immutable: each `with_*` method returns a new Builder, so you
+can configure one once and reuse it. A `timedelta` is resolved when
+`encode()` runs, not when it's set.
 
 ### Public (asymmetric, signed) tokens
 
-You can also make signed tokens. These are readable by anyone, but can only
-be created by the holder of the secret key, and verified with the public key:
+Signed tokens are readable by anyone, but only the holder of the secret key
+can create them; anyone with the public key can verify them:
 
 ```python
-import paseto
+from paseto import Builder, Parser
 from paseto.keys.asymmetric_key import AsymmetricSecretKey
 from paseto.protocols.v4 import ProtocolVersion4
 
 secret_key = AsymmetricSecretKey.generate(protocol=ProtocolVersion4)
 public_key = secret_key.get_public_key()
 
-token = paseto.create(
-    key=secret_key,
-    purpose="public",
-    claims={"my claims": [1, 2, 3]},
-    exp_seconds=300,
-)
-
-parsed = paseto.parse(
-    key=public_key,
-    purpose="public",
-    token=token,
-)
-print(parsed)
+token = Builder.public(secret_key).with_subject("user-123").encode()
+parsed = Parser.public(public_key).parse(token)
 ```
+
+### Validation rules
+
+`Parser` always applies `NotExpired` (unless `non_expiring=True`). Add more
+from `paseto.rules`:
+
+| Rule | Checks |
+| --- | --- |
+| `NotExpired()` | `exp` is present and not in the past |
+| `ValidAt()` | `iat` and `nbf` aren't in the future, and `exp` isn't in the past. **All three must be present.** |
+| `IssuedBy(iss)` | `iss` equals the given string |
+| `ForAudience(aud)` | `aud` equals the given string |
+| `Subject(sub)` | `sub` equals the given string |
+| `IdentifiedBy(jti)` | `jti` equals the given string |
+| `FooterJSON()` | the footer is a JSON object within size limits |
+
+As in the reference implementation, a rule fails when the claim it checks
+is missing. The time rules accept `leeway=timedelta(seconds=30)` to tolerate
+clock skew between servers (default: none).
+
+A failed rule raises `paseto.RuleViolation`; expired tokens raise its
+subclass `paseto.PasetoTokenExpired`. Custom rules are any object with a
+`check(token)` method that raises `RuleViolation`:
+
+```python
+from paseto import RuleViolation
+
+
+class AdminOnly:
+    def check(self, token):
+        if "admin" not in (token.get("roles") or []):
+            raise RuleViolation("admins only")
+
+
+parser = Parser.local(key, rules=[AdminOnly()])
+```
+
+All errors derive from `paseto.PasetoException`.
+
+### Footers, key IDs and key rings
+
+The footer is authenticated but **not encrypted**. It's typically used for a
+key ID (`kid`), so the verifier can pick the right key, for example during
+key rotation:
+
+```python
+from paseto import Builder, KeyRing, Parser
+
+ring = KeyRing.local(ProtocolVersion4, {"2025-01": old_key, "2026-01": new_key})
+
+token = Builder.local(ring).with_footer({"kid": "2026-01"}).encode()
+parsed = Parser.local(ring).parse(token)  # selects the key by the footer's kid
+```
+
+A key ring holds keys for one version and purpose only, and rejects any
+other key. Parsing fails if the footer's `kid` is missing or unknown; there
+is no fallback key. The footer is size-checked before it's decoded.
+
+For signed tokens, `KeyRing.public(...)` can hold secret keys (to sign, and
+to verify with their public halves) or only public keys (to verify).
+
+A footer whose `kid` or `wpk` holds a [PASERK](https://github.com/paseto-standard/paserk)
+that would reveal a key (`local`, `public`, `secret`, `local-pw` or
+`secret-pw`) is rejected.
+
+### Implicit assertions (v3 and newer)
+
+Implicit assertions are authenticated like the footer but not stored in the
+token, so the parser must supply the same value. Use them to bind a token to
+a context, such as a tenant:
+
+```python
+token = Builder.local(key).with_implicit_assertions({"tenant": "acme"}).encode()
+Parser.local(key, implicit_assertions={"tenant": "acme"}).parse(token)
+```
+
+Dicts are JSON-encoded byte-for-byte as PHP's `json_encode()` does, so
+tokens interoperate with paragonie/paseto.
 
 ### Storing and loading keys
 
@@ -92,7 +178,6 @@ Keys can be serialized as unpadded base64url and loaded again:
 
 ```python
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
-from paseto.keys.symmetric_key import SymmetricKey
 from paseto.protocols.v4 import ProtocolVersion4
 
 encoded = secret_key.encode()
@@ -105,22 +190,36 @@ public_key = AsymmetricPublicKey.from_encoded_string(
 Asymmetric keys can also be constructed from PEM/DER (`AsymmetricSecretKey(pem_bytes,
 ProtocolVersion4)`); v4 secret keys also accept a 32-byte Ed25519 seed.
 
-### Footers and claim validation
+### The legacy `create` / `parse` API
+
+`paseto.create()` and `paseto.parse()` from pypaseto 2.x still work
+unchanged, and their tokens are compatible with `Builder` and `Parser`. They
+are less strict: `create()` adds no `exp` unless you pass `exp_seconds`, and
+`parse()` accepts tokens without one. Prefer `Builder` and `Parser` for new
+code.
 
 ```python
-token = paseto.create(key=my_key, claims={"sub": "alice"}, footer={"kid": "key-1"})
+import paseto
 
-parsed = paseto.parse(
-    key=my_key,
-    token=token,
-    required_claims=["sub"],  # raise PasetoValidationError if missing
+token = paseto.create(
+    key=key, claims={"sub": "alice"}, exp_seconds=300, footer={"kid": "k1"}
 )
-parsed["footer"]  # {'kid': 'key-1'}
+parsed = paseto.parse(key=key, token=token, required_claims=["sub"])
+parsed["message"]  # {'exp': '...', 'sub': 'alice'}
+parsed["footer"]  # {'kid': 'k1'}
 ```
 
-Expired tokens raise `paseto.PasetoTokenExpired`. Pass `validate=False` to
-skip claim validation (decryption and signature checks always happen).
-All errors derive from `paseto.PasetoException`.
+To migrate, replace `create()` with a `Builder` and `parse()` with a
+`Parser`:
+
+- Tokens made without `exp_seconds` have no `exp`, which a default `Parser`
+  rejects. Issue new tokens with a `Builder` (which sets `exp`), or parse
+  old ones with `non_expiring=True`.
+- `required_claims` has no direct equivalent: each registered-claim rule
+  already fails when its claim is missing, and a custom rule can require
+  any other claim.
+- `parse()` returns a dict with the footer JSON-decoded; `Parser.parse()`
+  returns a `Token` whose `footer` is the raw bytes (use `footer_json()`).
 
 
 Experimental: PASETO v5 and v6 (post-quantum)
@@ -159,8 +258,8 @@ from paseto.experimental.v6 import ProtocolVersion6
 from paseto.keys.asymmetric_key import AsymmetricSecretKey
 
 secret_key = AsymmetricSecretKey.generate(protocol=ProtocolVersion6)
-token = paseto.create(key=secret_key, claims={"sub": "alice"}, exp_seconds=300)
-parsed = paseto.parse(key=secret_key.get_public_key(), token=token)
+token = paseto.Builder.public(secret_key).with_subject("alice").encode()
+parsed = paseto.Parser.public(secret_key.get_public_key()).parse(token)
 ```
 
 v5/v6 secret keys are 32-byte ML-DSA seeds; public keys are the raw ML-DSA

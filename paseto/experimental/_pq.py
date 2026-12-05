@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 class PostQuantumProtocol(Protocol):
     symmetric_key_byte_length = 32
     nonce_size = 32
+    supports_implicit_assertions = True
 
     # the v3/v4 protocol whose local construction this version reuses
     _local_construction: ClassVar[type[ProtocolVersion3] | type[ProtocolVersion4]]

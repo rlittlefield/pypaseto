@@ -26,11 +26,20 @@ No system libraries are needed; libsodium ships inside PyNaCl's wheels.
    passing; those files come from
    [paseto-standard/test-vectors](https://github.com/paseto-standard/test-vectors)
    and should only be updated from upstream.
-3. Add an entry under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
-4. We aren't doing a formal DCO. If you make a pull request here, you are
+3. pypaseto follows [paragonie/paseto](https://github.com/paragonie/paseto),
+   the reference implementation. If you change how tokens, claims, footers
+   or implicit assertions are encoded, run the interop check against it
+   (needs Docker; not run in CI):
+
+   ```sh
+   uv run python scripts/php_interop/run.py
+   ```
+
+4. Add an entry under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
+5. We aren't doing a formal DCO. If you make a pull request here, you are
    certifying that the code you provided is yours to give, and you are
    licensing it under the MIT license as in the pypaseto project.
-5. Be helpful with any questions/concerns/discussion about your
+6. Be helpful with any questions/concerns/discussion about your
    contribution. Thank you!
 
 Security issues: please follow [SECURITY.md](SECURITY.md) instead of opening
