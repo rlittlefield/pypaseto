@@ -1,6 +1,8 @@
 # CI for every push and PR; publishes to PyPI only when a GitHub release is
 # published. The release job must stay in this file: PyPI's trusted publisher
 # for this project is configured for workflow "main.yml", environment "release".
+# Nothing is uploaded to the GitHub release itself, so the repository can use
+# immutable releases.
 name: CI
 
 on:
@@ -99,10 +101,19 @@ jobs:
       name: release
       url: https://pypi.org/p/paseto
     permissions:
-      id-token: write # trusted publishing
+      id-token: write # trusted publishing and Sigstore signing
+      attestations: write # build provenance
+      artifact-metadata: write # build provenance
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
+      # Signed SLSA build provenance for the wheel and sdist, stored with
+      # GitHub's attestations. Verify with:
+      #   gh attestation verify <file> --repo rlittlefield/pypaseto
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      # Also uploads PEP 740 attestations to PyPI (on by default).
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

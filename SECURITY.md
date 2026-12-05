@@ -19,3 +19,15 @@ or a proof of concept to reproduce it. You can expect an initial response
 within a week. Fixes are released as soon as practical and disclosed through
 a GitHub security advisory, crediting the reporter unless you prefer
 otherwise.
+
+## Verifying releases
+
+Releases are built and published to PyPI by GitHub Actions using trusted
+publishing; no maintainer uploads packages by hand. Each release's wheel and
+sdist carry signed build provenance:
+
+- On PyPI, as PEP 740 attestations (shown on each file's page).
+- On GitHub, as artifact attestations. Verify a downloaded file with the
+  GitHub CLI:
+
+      gh attestation verify paseto-3.0.0-py3-none-any.whl --repo rlittlefield/pypaseto
