@@ -44,3 +44,26 @@ class Protocol:
         implicit: bytes = b"",
     ) -> bytes:
         raise NotImplementedError
+
+    # Asymmetric key handling for protocols beyond the built-in v2/v3/v4.
+    # AsymmetricSecretKey / AsymmetricPublicKey delegate to these, so new
+    # protocols (e.g. paseto.experimental) don't need changes to the key
+    # classes.
+
+    @classmethod
+    def _load_secret_key(cls, key_material: bytes) -> bytes:
+        """Validate/normalize secret key material; return what to store."""
+        raise NotImplementedError
+
+    @classmethod
+    def _load_public_key(cls, key_material: bytes) -> bytes:
+        """Validate/normalize public key material; return what to store."""
+        raise NotImplementedError
+
+    @classmethod
+    def _generate_secret_key(cls) -> bytes:
+        raise NotImplementedError
+
+    @classmethod
+    def _public_key_from_secret(cls, secret_key: bytes) -> bytes:
+        raise NotImplementedError

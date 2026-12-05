@@ -123,6 +123,54 @@ skip claim validation (decryption and signature checks always happen).
 All errors derive from `paseto.PasetoException`.
 
 
+Experimental: PASETO v5 and v6 (post-quantum)
+---------------------------------------------
+
+pypaseto has **experimental** support for the draft PASETO v5 and v6
+versions, which sign `public` tokens with the post-quantum ML-DSA algorithm
+(FIPS 204):
+
+| Version | `local`                        | `public`                     |
+| ------- | ------------------------------ | ---------------------------- |
+| v5      | AES-256-CTR + HMAC-SHA384 (as v3) | ML-DSA-87                 |
+| v6      | XChaCha20 + BLAKE2b-MAC (as v4)   | ML-DSA-44                 |
+
+> [!WARNING]
+> The v5/v6 specification is not final, and there are no official test
+> vectors yet. Everything under `paseto.experimental` is **exempt from
+> semantic versioning**: its API and token format may change incompatibly in
+> any release, including patch releases. Don't use it for long-lived tokens.
+
+Opt in by importing from `paseto.experimental`, which emits a
+`paseto.PasetoExperimentalWarning`. `public` tokens also need the optional
+ML-DSA dependency:
+
+    pip install "paseto[experimental]"
+
+```python
+import warnings
+
+import paseto
+
+# acknowledge the experimental status (optional; silences the warning)
+warnings.filterwarnings("ignore", category=paseto.PasetoExperimentalWarning)
+
+from paseto.experimental.v6 import ProtocolVersion6
+from paseto.keys.asymmetric_key import AsymmetricSecretKey
+
+secret_key = AsymmetricSecretKey.generate(protocol=ProtocolVersion6)
+token = paseto.create(key=secret_key, claims={"sub": "alice"}, exp_seconds=300)
+parsed = paseto.parse(key=secret_key.get_public_key(), token=token)
+```
+
+v5/v6 secret keys are 32-byte ML-DSA seeds; public keys are the raw ML-DSA
+public keys (2592 bytes for v5, 1312 for v6). v5/v6 tokens are parsed more
+strictly than earlier versions, as their specification requires (for
+example, an empty footer component is rejected).
+
+The spec's optional "opaque" token format is not supported yet.
+
+
 Development
 -----------
 

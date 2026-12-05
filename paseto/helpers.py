@@ -3,9 +3,42 @@ from __future__ import annotations
 import base64
 import binascii
 import hmac
+import os
 import struct
+import sys
+import warnings
 
 from .exceptions import PasetoException
+
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
+
+
+def _is_import_machinery(filename: str) -> bool:
+    # same test warnings.warn uses to skip importlib frames when counting
+    return "importlib" in filename and "_bootstrap" in filename
+
+
+def _is_internal_frame(filename: str) -> bool:
+    return _is_import_machinery(filename) or os.path.abspath(filename).startswith(
+        _PACKAGE_DIR
+    )
+
+
+def warn_at_caller(message: str, category: type[Warning]) -> None:
+    """
+    Emit a warning attributed to the first stack frame outside the paseto
+    package (and outside the import machinery), so users see their own line,
+    whether they called a protocol directly, went through create/parse, or
+    imported an experimental module.
+    """
+    stacklevel = 2
+    frame = sys._getframe(1)
+    while frame.f_back is not None and _is_internal_frame(frame.f_code.co_filename):
+        frame = frame.f_back
+        # warnings.warn already skips import machinery frames in stacklevel
+        if not _is_import_machinery(frame.f_code.co_filename):
+            stacklevel += 1
+    warnings.warn(message, category, stacklevel=stacklevel)
 
 
 def pre_auth_encode(*parts: bytes) -> bytes:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import binascii
+from collections.abc import Callable
 
 from Cryptodome.PublicKey import ECC
 from Cryptodome.PublicKey.ECC import EccKey
@@ -19,6 +20,13 @@ P384_COMPRESSED_POINT_BYTES = 49
 
 def _is_ed25519(protocol: type[Protocol]) -> bool:
     return protocol is ProtocolVersion2 or protocol is ProtocolVersion4
+
+
+def _protocol_hook(hook: Callable[..., bytes], *args: bytes) -> bytes:
+    try:
+        return hook(*args)
+    except NotImplementedError as e:
+        raise PasetoException("Unsupported protocol") from e
 
 
 def _import_ed25519(key_material: bytes) -> EccKey:
@@ -79,7 +87,7 @@ class AsymmetricSecretKey:
                 if not self.ecc_key.has_private():
                     raise PasetoException("A public key was given as a secret key")
         else:
-            raise PasetoException("Unsupported protocol")
+            key_material = _protocol_hook(protocol._load_secret_key, key_material)
 
         self.key = key_material
         self.protocol: type[Protocol] = protocol
@@ -108,7 +116,12 @@ class AsymmetricSecretKey:
                 key_material=key_obj.export_key(format="PEM").encode(),
                 protocol=protocol,
             )
-        return cls(key_material=_crypto.sign_keypair()[1], protocol=protocol)
+        if _is_ed25519(protocol):
+            return cls(key_material=_crypto.sign_keypair()[1], protocol=protocol)
+        return cls(
+            key_material=_protocol_hook(protocol._generate_secret_key),
+            protocol=protocol,
+        )
 
     def raw_bytes(self) -> bytes:
         """
@@ -134,8 +147,10 @@ class AsymmetricSecretKey:
             public_key = self.ecc_key.public_key().export_key(
                 format="SEC1", compress=True
             )
-        else:
+        elif _is_ed25519(self.protocol):
             public_key = _crypto.sign_sk_to_pk(self.key)
+        else:
+            public_key = _protocol_hook(self.protocol._public_key_from_secret, self.key)
         return AsymmetricPublicKey(key_material=public_key, protocol=self.protocol)
 
 
@@ -181,7 +196,7 @@ class AsymmetricPublicKey:
                     format="SEC1", compress=True
                 )
         else:
-            raise PasetoException("Unsupported protocol")
+            key_material = _protocol_hook(protocol._load_public_key, key_material)
 
         self.key = key_material
         self.protocol: type[Protocol] = protocol

@@ -27,6 +27,10 @@ dependencies = [
     "pycryptodomex>=3.20.0",
 ]
 
+[project.optional-dependencies]
+# ML-DSA for the experimental PASETO v5/v6 public tokens (paseto.experimental)
+experimental = ["cryptography>=48"]
+
 [project.urls]
 Repository = "https://github.com/rlittlefield/pypaseto"
 Changelog = "https://github.com/rlittlefield/pypaseto/blob/main/CHANGELOG.md"
@@ -39,6 +43,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pre-commit>=4.0",
+    "cryptography>=48",
 ]
 
 [build-system]
@@ -51,7 +56,11 @@ include = ["paseto", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # tests import paseto.experimental on purpose; test_experimental.py checks the warning
+    "ignore::paseto.exceptions.PasetoExperimentalWarning",
+]
 
 [tool.coverage.run]
 source = ["paseto"]
@@ -66,7 +75,7 @@ select = ["E", "F", "W", "I", "UP", "B", "S", "BLE", "RUF"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]
+"tests/**" = ["S101", "S105", "S106", "S603"]
 
 [tool.mypy]
 python_version = "3.10"
