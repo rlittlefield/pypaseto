@@ -47,13 +47,17 @@ parsed.claims  # all claims, as a dict
 
 ```python
 from paseto.keys.asymmetric_key import AsymmetricSecretKey
+from paseto.protocols.v3 import ProtocolVersion3
 
-secret_key = AsymmetricSecretKey.generate(ProtocolVersion4)
+secret_key = AsymmetricSecretKey.generate(ProtocolVersion3)
 public_key = secret_key.get_public_key()
 
 token = Builder.public(secret_key).with_subject("user-123").encode()
 parsed = Parser.public(public_key).parse(token)
 ```
+
+This uses v3 because v4 signs with Ed25519, a 256-bit curve. See
+[which version to use](index.md#signed-tokens-and-256-bit-curves).
 
 ## Storing your key
 

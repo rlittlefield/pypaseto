@@ -12,7 +12,9 @@ Check these before you upgrade:
   with base64 padding (`=`) or other non-canonical encoding are rejected.
   Tokens made by pypaseto aren't affected, but those from a non-compliant
   library may be.
-- **v2 is deprecated** and emits a `DeprecationWarning`. Use v4 for new tokens.
+- **v2 is deprecated** and emits a `DeprecationWarning`. Use v4 for new
+  `local` tokens and v3 for new `public` ones
+  ([why?](index.md#signed-tokens-and-256-bit-curves)).
 - **Dependencies changed:** PyNaCl replaces pysodium, and pendulum is gone. You
   no longer need libsodium installed.
 - **v3 secret keys given as 48 raw bytes** are now read as big-endian, as the

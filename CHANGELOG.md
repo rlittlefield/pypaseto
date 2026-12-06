@@ -6,6 +6,14 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- The documentation now recommends v3 for `public` tokens and sealed keys, and
+  v4 for `local` tokens. v4's Ed25519 and X25519 use a 256-bit curve, and the
+  NSA's December 2026 advisory raised doubts about those. No attack has been
+  published, and v4 isn't deprecated. See
+  [which version to use](https://pypaseto.readthedocs.io/en/latest/#signed-tokens-and-256-bit-curves).
+  The v2 deprecation warning gives the same advice.
+
 ## [3.2.0] - 2026-12-06
 
 ### Security

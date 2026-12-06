@@ -18,13 +18,14 @@ every type for v2, v3 and v4:
 ```python
 from paseto.keys.asymmetric_key import AsymmetricSecretKey
 from paseto.keys.symmetric_key import SymmetricKey
+from paseto.protocols.v3 import ProtocolVersion3
 from paseto.protocols.v4 import ProtocolVersion4
 
-secret_key = AsymmetricSecretKey.generate(ProtocolVersion4)
-stored = secret_key.to_paserk()  # 'k4.secret.…'
-secret_key = AsymmetricSecretKey.from_paserk(stored, ProtocolVersion4)
+secret_key = AsymmetricSecretKey.generate(ProtocolVersion3)
+stored = secret_key.to_paserk()  # 'k3.secret.…'
+secret_key = AsymmetricSecretKey.from_paserk(stored, ProtocolVersion3)
 
-public_paserk = secret_key.get_public_key().to_paserk()  # 'k4.public.…'
+public_paserk = secret_key.get_public_key().to_paserk()  # 'k3.public.…'
 local_paserk = SymmetricKey.generate(ProtocolVersion4).to_paserk()  # 'k4.local.…'
 ```
 
@@ -40,7 +41,7 @@ An ID is a one-way hash of the key, so it's safe to share. Use it as a footer's
 `kid`, or let a [key ring](guide.md#key-rings-and-key-rotation) do it for you:
 
 ```python
-secret_key.get_public_key().paserk_id()  # 'k4.pid.…'
+secret_key.get_public_key().paserk_id()  # 'k3.pid.…'
 ```
 
 ## Encrypting keys
@@ -78,12 +79,18 @@ offline.
 
 ### To a public key
 
-Only the matching secret key can open a sealed key:
+Only the matching secret key can open a sealed key. Both keys must be for the
+same version:
 
 ```python
-sealed = paserk.seal(local_key, secret_key.get_public_key())  # 'k4.seal.…'
-local_key = paserk.unseal(sealed, secret_key)
+v3_local_key = SymmetricKey.generate(ProtocolVersion3)
+
+sealed = paserk.seal(v3_local_key, secret_key.get_public_key())  # 'k3.seal.…'
+v3_local_key = paserk.unseal(sealed, secret_key)
 ```
+
+This uses v3 because v4 seals with X25519, a 256-bit curve. See
+[which version to use](index.md#signed-tokens-and-256-bit-curves).
 
 ## Other key formats
 

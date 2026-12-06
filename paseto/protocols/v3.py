@@ -51,7 +51,8 @@ if TYPE_CHECKING:
 class ProtocolVersion3(Protocol):
     """
     PASETO v3, built from NIST-approved algorithms: AES-256-CTR with
-    HMAC-SHA384 (``local``) and ECDSA over P-384 (``public``).
+    HMAC-SHA384 (``local``) and ECDSA over P-384 (``public``). Recommended
+    for new ``public`` tokens.
     """
 
     symmetric_key_byte_length = 32
