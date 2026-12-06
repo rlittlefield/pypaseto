@@ -156,8 +156,8 @@ def parse(
     cannot be turned off (decryption and authentication are still performed).
 
     You can also turn on/off validation of specific rules by passing a list to
-    "rules". If you pass an empty list to "rules", you must also specify
-    "validate=False" or it will raise an exception.
+    "rules". An empty list means the default rules; to skip validation, set
+    "validate" to False.
 
     You may pass an alternative encoder if you don't want to use JSON. It
     should have loads/dumps methods available, and output a bytes object (not

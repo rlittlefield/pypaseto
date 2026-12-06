@@ -1,4 +1,5 @@
 import pytest
+from Cryptodome.PublicKey import ECC
 
 import paseto
 from paseto.exceptions import PasetoException
@@ -99,3 +100,43 @@ def test_purpose_mismatch_rejected(protocol):
         protocol.sign(b"{}", local)
     with pytest.raises(PasetoException):
         protocol.encrypt(b"{}", secret)
+
+
+@pytest.mark.parametrize(
+    ("version", "protocol"),
+    [("v2", ProtocolVersion2), ("v3", ProtocolVersion3), ("v4", ProtocolVersion4)],
+)
+def test_version_shortcuts(version, protocol):
+    secret = AsymmetricSecretKey.generate(protocol)
+    for key in (SymmetricKey.generate(protocol), secret, secret.get_public_key()):
+        again = getattr(type(key), version)(key.key)
+        assert again.protocol is protocol
+        assert again.key == key.key
+
+
+def test_ed25519_secret_key_followed_by_public_key():
+    """libsodium's 96-byte keypair: the secret key, then the public key."""
+    secret = AsymmetricSecretKey.generate()
+    keypair = secret.key + secret.get_public_key().key
+    assert AsymmetricSecretKey(keypair).key == secret.key
+
+
+def test_ed25519_public_key_from_hex():
+    public = AsymmetricSecretKey.generate().get_public_key()
+    assert AsymmetricPublicKey(public.key.hex().encode()).key == public.key
+    with pytest.raises(PasetoException, match="Invalid public key encoding"):
+        AsymmetricPublicKey(b"z" * 64)
+
+
+def test_v4_rejects_keys_on_other_curves():
+    p256 = ECC.generate(curve="P-256")
+    with pytest.raises(PasetoException, match="Secret keys must be"):
+        AsymmetricSecretKey(p256.export_key(format="PEM").encode())
+    with pytest.raises(PasetoException, match="Public keys must be"):
+        AsymmetricPublicKey(p256.public_key().export_key(format="PEM").encode())
+
+
+def test_v4_public_pem_given_as_secret_rejected():
+    pem = ECC.generate(curve="Ed25519").public_key().export_key(format="PEM")
+    with pytest.raises(PasetoException, match="public key was given as a secret"):
+        AsymmetricSecretKey(pem.encode())

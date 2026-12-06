@@ -3,7 +3,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import paseto
-from paseto.exceptions import PasetoTokenExpired, PasetoValidationError
+from paseto.exceptions import (
+    InvalidPurposeException,
+    PasetoTokenExpired,
+    PasetoValidationError,
+)
+from paseto.keys.asymmetric_key import AsymmetricSecretKey
 from paseto.protocols.v4 import ProtocolVersion4
 
 
@@ -74,3 +79,32 @@ def test_unknown_rule_rejected(key):
     token = paseto.create(key=key, claims={})
     with pytest.raises(ValueError, match="unknown rules"):
         paseto.parse(key, token, rules=["nbf"])
+
+
+def test_empty_rules_never_skip_expiry(key):
+    token = paseto.create(key=key, claims={"exp": _iso(-timedelta(seconds=1))})
+    with pytest.raises(PasetoTokenExpired):  # an empty list means the defaults
+        paseto.parse(key, token, rules=[])
+    # an empty iterator is truthy, so it can't be recognized as "no rules given"
+    with pytest.raises(ValueError, match="validate=False"):
+        paseto.parse(key, token, rules=iter([]))
+
+
+def test_token_can_be_bytes(key):
+    token = paseto.create(key=key, claims={"a": 1})
+    assert paseto.parse(key, token.encode())["message"] == {"a": 1}
+
+
+def test_key_and_purpose_checked(key):
+    secret = AsymmetricSecretKey.generate()
+    for good_key, wrong_purpose in ((key, "public"), (secret, "local")):
+        token = paseto.create(key=good_key, claims={})
+        with pytest.raises(InvalidPurposeException):
+            paseto.create(key=good_key, claims={}, purpose=wrong_purpose)
+        with pytest.raises(InvalidPurposeException):
+            paseto.parse(good_key, token, purpose=wrong_purpose)
+    for bad_key, message in ((None, "key is required"), (b"raw bytes", "invalid key")):
+        with pytest.raises(ValueError, match=message):
+            paseto.create(key=bad_key, claims={})
+        with pytest.raises(ValueError, match=message):
+            paseto.parse(bad_key, "v4.local.AAAA")
