@@ -2,8 +2,10 @@ import pytest
 
 import paseto
 from paseto.exceptions import PasetoException
+from paseto.helpers import b64encode
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from paseto.keys.symmetric_key import SymmetricKey
+from paseto.protocols.v2 import ProtocolVersion2
 from paseto.protocols.v3 import ProtocolVersion3
 from paseto.protocols.v4 import ProtocolVersion4
 
@@ -31,6 +33,28 @@ def test_asymmetric_encode_roundtrip(protocol):
 
     token = paseto.create(key=secret2, claims={"x": 1})
     assert paseto.parse(public2, token)["message"] == {"x": 1}
+
+
+@pytest.mark.parametrize("length", [0, 3, 31])
+@pytest.mark.parametrize(
+    "protocol", [ProtocolVersion2, ProtocolVersion3, ProtocolVersion4]
+)
+def test_short_symmetric_key_rejected(protocol, length):
+    """Short and empty keys were accepted, giving forgeable tokens."""
+    with pytest.raises(PasetoException, match=f"must be 32 bytes, not {length}"):
+        SymmetricKey(bytes(length), protocol)
+    with pytest.raises(PasetoException, match=f"must be 32 bytes, not {length}"):
+        SymmetricKey.from_encoded_string(b64encode(bytes(length)), protocol)
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_long_symmetric_key_deprecated(protocol):
+    """Longer keys still work until 4.0, so tokens made with them keep parsing."""
+    with pytest.warns(DeprecationWarning, match="must be 32 bytes, not 64") as record:
+        key = SymmetricKey(bytes(64), protocol)
+    assert record[0].filename == __file__
+    token = paseto.Builder.local(key).with_subject("x").encode()
+    assert paseto.Parser.local(key).parse(token).subject == "x"
 
 
 def test_v4_seed_derives_secret_key():
