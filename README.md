@@ -16,10 +16,13 @@ An unofficial Python implementation of
 
 | Version | `local` (encrypted) | `public` (signed) | PASERK keys | |
 | :-: | :-: | :-: | :-: | --- |
-| **v4** | ✅ | ✅ | ✅ | **Recommended** |
-| v3 | ✅ | ✅ | ✅ | If you need NIST-approved algorithms |
+| **v4** | ✅ | ✅ | ✅ | **Recommended for `local`** |
+| **v3** | ✅ | ✅ | ✅ | **Recommended for `public`**, or if you need NIST-approved algorithms |
 | v2 | ✅ | ✅ | ✅ | Deprecated |
 | v5, v6 | 🧪 | 🧪 | ❌ | Post-quantum, [experimental](https://pypaseto.readthedocs.io/en/latest/experimental.html) |
+
+Why not v4 for signed tokens? See
+[which version to use](https://pypaseto.readthedocs.io/en/latest/#which-version-should-i-use).
 
 Installation
 ------------
@@ -47,8 +50,9 @@ Signed tokens, which anyone with the public key can verify:
 
 ```python
 from paseto.keys.asymmetric_key import AsymmetricSecretKey
+from paseto.protocols.v3 import ProtocolVersion3
 
-secret_key = AsymmetricSecretKey.generate(ProtocolVersion4)
+secret_key = AsymmetricSecretKey.generate(ProtocolVersion3)
 
 token = Builder.public(secret_key).with_subject("user-123").encode()
 parsed = Parser.public(secret_key.get_public_key()).parse(token)

@@ -26,7 +26,8 @@ if TYPE_CHECKING:
 
 V2_DEPRECATION_MESSAGE = (
     "PASETO v2 is deprecated by the PASETO specification and will be removed "
-    "in a future release of paseto. Use ProtocolVersion4 instead."
+    "in a future release of paseto. Use ProtocolVersion4 for local tokens and "
+    "ProtocolVersion3 for public tokens instead."
 )
 
 
@@ -35,7 +36,7 @@ def _warn_deprecated() -> None:
 
 
 class ProtocolVersion2(Protocol):
-    """PASETO v2. Deprecated: use ProtocolVersion4 for new tokens."""
+    """PASETO v2. Deprecated: use v4 (``local``) or v3 (``public``) for new tokens."""
 
     symmetric_key_byte_length = 32
     nonce_size = _crypto.XCHACHA20POLY1305_NPUBBYTES
