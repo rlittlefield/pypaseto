@@ -1,0 +1,10 @@
+# Coverage is shown on pull requests but never fails them.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+comment: false

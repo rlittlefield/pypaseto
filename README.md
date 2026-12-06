@@ -4,6 +4,7 @@ PASETO Tokens for Python
 [![Python versions](https://img.shields.io/pypi/pyversions/paseto.svg)](https://pypi.org/project/paseto/)
 [![PyPI - License](https://img.shields.io/pypi/l/paseto.svg)](https://pypi.org/project/paseto/)
 [![CI](https://github.com/rlittlefield/pypaseto/actions/workflows/main.yml/badge.svg)](https://github.com/rlittlefield/pypaseto/actions/workflows/main.yml)
+[![Coverage](https://codecov.io/gh/rlittlefield/pypaseto/graph/badge.svg)](https://codecov.io/gh/rlittlefield/pypaseto)
 [![Docs](https://readthedocs.org/projects/pypaseto/badge/?version=latest)](https://pypaseto.readthedocs.io/)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rlittlefield/pypaseto/badge)](https://scorecard.dev/viewer/?uri=github.com/rlittlefield/pypaseto)
 

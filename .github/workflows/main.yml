@@ -62,7 +62,18 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
-      - run: uv run pytest --cov --cov-report=term-missing
+      - run: uv run pytest --cov --cov-report=term-missing --cov-report=xml
+      # Only for the README badge and PR annotations, so it never fails the build.
+      - name: Upload coverage to Codecov
+        if: >-
+          matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
+          && github.event_name != 'release'
+        continue-on-error: true
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          disable_search: true
 
   docs:
     runs-on: ubuntu-latest
