@@ -9,6 +9,7 @@ with the upstream vectors once paseto-standard/test-vectors publishes them.
 """
 
 import base64
+import dataclasses
 import hashlib
 import hmac
 import struct
@@ -24,6 +25,7 @@ from paseto.exceptions import (
     InvalidVersionException,
     PasetoException,
 )
+from paseto.experimental import _mldsa
 from paseto.experimental.v5 import ProtocolVersion5
 from paseto.experimental.v6 import ProtocolVersion6
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
@@ -383,3 +385,55 @@ def test_missing_cryptography_gives_install_hint(monkeypatch, protocol):
     # local tokens don't need cryptography
     key = protocol.generate_symmetric_key()
     assert protocol.decrypt(protocol.encrypt(b"{}", key), key) == b"{}"
+
+
+# -- defensive checks --------------------------------------------------------
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_long_local_keys_rejected(protocol):
+    """SymmetricKey only deprecates long keys, but v5/v6 never accepted them."""
+    token = protocol.encrypt(b"{}", SymmetricKey(KEY, protocol))
+    with pytest.warns(DeprecationWarning, match="must be 32 bytes"):
+        long_key = SymmetricKey(bytes(64), protocol)
+    with pytest.raises(PasetoException, match="32 bytes"):
+        protocol.encrypt(b"{}", long_key)
+    with pytest.raises(PasetoException, match="32 bytes"):
+        protocol.decrypt(token, long_key)
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_verify_checks_sizes(protocol):
+    secret = AsymmetricSecretKey.generate(protocol)
+    public = secret.get_public_key()
+    token = protocol.sign(b"{}", secret).decode()
+    assert protocol.verify(token, public) == b"{}"  # str tokens work too
+
+    short = f"{protocol.header.decode()}.public.{_b64(bytes(protocol.sign_size - 1))}"
+    with pytest.raises(PasetoException, match="Invalid signature"):
+        protocol.verify(short, public)
+    public.key = public.key[:-1]  # changed after loading
+    with pytest.raises(PasetoException, match="Invalid public key length"):
+        protocol.verify(token, public)
+
+
+def test_unexpected_mldsa_output_sizes_rejected():
+    wrong = dataclasses.replace(_mldsa.ML_DSA_44, public_key_bytes=1, signature_bytes=1)
+    with pytest.raises(PasetoException, match="public key length"):
+        wrong.public_key_from_seed(KEY)
+    with pytest.raises(PasetoException, match="signature length"):
+        wrong.sign(KEY, b"message")
+
+
+def test_cryptography_build_without_mldsa(monkeypatch):
+    from cryptography.exceptions import UnsupportedAlgorithm
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+
+    class Unsupported:
+        @staticmethod
+        def from_seed_bytes(seed):
+            raise UnsupportedAlgorithm("ML-DSA")
+
+    monkeypatch.setattr(mldsa, "MLDSA44PrivateKey", Unsupported)
+    with pytest.raises(PasetoException, match="not supported by this build"):
+        _mldsa.ML_DSA_44.sign(KEY, b"message")

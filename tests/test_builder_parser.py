@@ -485,3 +485,32 @@ def test_unexpected_crypto_errors_are_wrapped(monkeypatch):
     with pytest.raises(PasetoException, match="could not be decrypted") as info:
         Parser.local(key).parse(token)
     assert isinstance(info.value.__cause__, ValueError)
+
+
+def test_implicit_assertions_as_bytes():
+    key = SymmetricKey.generate(ProtocolVersion4)
+    token = Builder.local(key).with_implicit_assertions(b"tenant").encode()
+    assert Parser.local(key, implicit_assertions=b"tenant").parse(token)
+    with pytest.raises(PasetoException):
+        Parser.local(key, implicit_assertions=b"other").parse(token)
+
+
+def test_parser_purpose_and_repr():
+    key = SymmetricKey.generate(ProtocolVersion4)
+    with pytest.raises(ValueError, match="'local' or 'public'"):
+        Parser(key, "secret")
+    assert repr(Parser.local(key)) == "<Parser v4.local>"
+
+
+def test_claims_limits_can_be_turned_off():
+    key = SymmetricKey.generate(ProtocolVersion4)
+    nested = 0
+    for _ in range(600):  # deeper than the default limit, 512
+        nested = [nested]
+    payload = json.dumps({"a": nested}).encode()
+    token = ProtocolVersion4.encrypt(payload, key)
+    with pytest.raises(PasetoException, match="nested too deeply"):
+        Parser.local(key, non_expiring=True).parse(token)
+    assert "a" in Parser.local(key, non_expiring=True, max_claims_depth=None).parse(
+        token
+    )

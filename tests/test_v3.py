@@ -167,3 +167,22 @@ def test_p384_order_matches_upstream_libraries():
 
     assert ec.SECP384R1().group_order == P384_ORDER
     assert ECC.generate(curve="P-384")._curve.order == P384_ORDER
+
+
+def test_altered_public_key_rejected():
+    """verify() re-checks the key, in case key.key was changed after loading."""
+    secret = AsymmetricSecretKey.generate(ProtocolVersion3)
+    token = ProtocolVersion3.sign(b"{}", secret)
+    public = secret.get_public_key()
+    public.key = public.key[:-1]
+    with pytest.raises(PasetoException, match="Invalid public key length"):
+        ProtocolVersion3.verify(token, public)
+    public.key = b"\x02" + b"\xff" * 48  # not a point on the curve
+    with pytest.raises(PasetoException, match="Invalid public key"):
+        ProtocolVersion3.verify(token, public)
+
+
+def test_wrong_signature_length_never_emitted(monkeypatch):
+    monkeypatch.setattr("paseto.protocols.v3._low_s", lambda signature: signature[1:])
+    with pytest.raises(PasetoException, match="Invalid signature length"):
+        ProtocolVersion3.sign(b"{}", AsymmetricSecretKey.generate(ProtocolVersion3))
