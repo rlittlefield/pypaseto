@@ -20,6 +20,11 @@ if TYPE_CHECKING:
 
 
 class ProtocolVersion4(Protocol):
+    """
+    PASETO v4, recommended for new tokens: XChaCha20 with BLAKE2b-MAC
+    (``local``) and Ed25519 (``public``).
+    """
+
     symmetric_key_byte_length = 32
     nonce_size = 32
     mac_size = 32

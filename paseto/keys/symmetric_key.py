@@ -16,6 +16,13 @@ from paseto.protocols.v4 import ProtocolVersion4
 
 
 class SymmetricKey:
+    """
+    A key for ``local`` tokens, which both encrypts and decrypts.
+
+    ``key_material`` must be 32 random bytes; use ``generate()`` to make a
+    new key. ``protocol`` defaults to v4.
+    """
+
     key_type = "local"
 
     INFO_ENCRYPTION = b"paseto-encryption-key"
@@ -33,6 +40,7 @@ class SymmetricKey:
 
     @classmethod
     def generate(cls, protocol: type[Protocol] | None = None) -> SymmetricKey:
+        """A new random key. ``protocol`` defaults to v4."""
         protocol = protocol or ProtocolVersion4
         return cls(
             key_material=secrets.token_bytes(protocol.symmetric_key_byte_length),
@@ -63,14 +71,17 @@ class SymmetricKey:
 
     @classmethod
     def v2(cls, key_material: bytes) -> SymmetricKey:
+        """A v2 key from its 32 raw bytes (deprecated version)."""
         return cls(key_material=key_material, protocol=ProtocolVersion2)
 
     @classmethod
     def v3(cls, key_material: bytes) -> SymmetricKey:
+        """A v3 key from its 32 raw bytes."""
         return cls(key_material=key_material, protocol=ProtocolVersion3)
 
     @classmethod
     def v4(cls, key_material: bytes) -> SymmetricKey:
+        """A v4 key from its 32 raw bytes."""
         return cls(key_material=key_material, protocol=ProtocolVersion4)
 
     def encode(self) -> bytes:
@@ -81,9 +92,11 @@ class SymmetricKey:
     def from_encoded_string(
         cls, encoded: str | bytes, protocol: type[Protocol] | None = None
     ) -> SymmetricKey:
+        """Load a key from ``encode()``'s output. ``protocol`` defaults to v4."""
         return cls(key_material=b64decode(encoded), protocol=protocol)
 
     def splitV3(self, salt: bytes) -> tuple[bytes, bytes, bytes]:
+        """Derive v3's encryption key, authentication key and nonce (internal)."""
         # with num_keys=1, HKDF returns a single bytes key
         tmp = cast(
             bytes,
@@ -112,6 +125,7 @@ class SymmetricKey:
         return enc_key, auth_key, nonce
 
     def splitV4(self, salt: bytes) -> tuple[bytes, bytes, bytes]:
+        """Derive v4's encryption key, authentication key and nonce (internal)."""
         tmp = _crypto.generichash(self.INFO_ENCRYPTION + salt, key=self.key, outlen=56)
         enc_key = tmp[:32]
         nonce = tmp[32:]

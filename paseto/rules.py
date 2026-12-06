@@ -33,6 +33,8 @@ __all__ = [
 
 
 class Rule(Protocol):
+    """The interface of a validation rule; custom rules needn't subclass it."""
+
     def check(self, token: Token) -> None:
         """Raise ``RuleViolation`` if ``token`` doesn't satisfy the rule."""
         ...

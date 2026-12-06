@@ -51,6 +51,7 @@ def pre_auth_encode(*parts: bytes) -> bytes:
 
 
 def b64encode(data: bytes) -> bytes:
+    """Unpadded base64url encoding."""
     return base64.urlsafe_b64encode(data).rstrip(b"=")
 
 
@@ -77,6 +78,8 @@ def b64decode(data: bytes | str) -> bytes:
 
 
 class PasetoMessage:
+    """A token split into its header, decoded payload and decoded footer."""
+
     def __init__(self, header: bytes, payload: bytes, footer: bytes = b"") -> None:
         self.header = header
         self.payload = payload
@@ -84,6 +87,7 @@ class PasetoMessage:
 
     @classmethod
     def from_string(cls, tainted: str | bytes) -> PasetoMessage:
+        """Split a token. Nothing is authenticated."""
         if isinstance(tainted, str):
             tainted = tainted.encode()
         pieces = tainted.split(b".")
@@ -141,6 +145,7 @@ def _extract_footer_unsafe(token: bytes | str) -> bytes:
 
 
 def remove_footer(token: bytes) -> bytes:
+    """The token without its footer, if it has one."""
     parts = token.split(b".")
     if len(parts) > 3:
         return b".".join(parts[:-1])
@@ -148,6 +153,7 @@ def remove_footer(token: bytes) -> bytes:
 
 
 def validate_and_remove_footer(payload: bytes, footer: bytes = b"") -> bytes:
+    """Remove ``footer`` from a token, raising if the token's footer differs."""
     if not footer:
         return payload
     encoded_footer = b64encode(footer)

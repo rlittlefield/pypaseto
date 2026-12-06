@@ -19,6 +19,8 @@ from ._pq import PostQuantumProtocol
 
 
 class ProtocolVersion6(PostQuantumProtocol):
+    """PASETO v6, with ML-DSA-44 signatures. **Experimental.**"""
+
     header = b"v6"
     supports_implicit_assertions = True
     mac_size = ProtocolVersion4.mac_size
