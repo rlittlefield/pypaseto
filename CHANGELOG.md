@@ -6,6 +6,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- `SymmetricKey` rejects keys shorter than 32 bytes with `PasetoException`.
+  v3 and v4 accepted keys of any length, even empty, so a misconfigured key
+  (such as an unset environment variable) silently produced tokens that
+  anyone could forge. If this error appears after upgrading, replace the key
+  and treat tokens made with it as untrusted.
+
+### Deprecated
+- `SymmetricKey` with more than 32 bytes emits a `DeprecationWarning`, and
+  will be rejected in 4.0. The PASETO specification requires exactly 32
+  bytes. Such keys still work for v3 and v4; to fix the warning, generate a
+  new key with `SymmetricKey.generate()`.
+
 ### Added
 - Documentation at <https://pypaseto.readthedocs.io/>, with guides and an API
   reference. The README is now a short overview, and its links also work on
