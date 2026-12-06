@@ -19,6 +19,12 @@ follows [Semantic Versioning](https://semver.org/).
   bytes. Such keys still work for v3 and v4; to fix the warning, generate a
   new key with `SymmetricKey.generate()`.
 
+### Added
+- Documentation at <https://pypaseto.readthedocs.io/>, with guides and an API
+  reference. The README is now a short overview, and its links also work on
+  PyPI.
+- Docstrings for the rest of the public API.
+
 ## [3.1.0] - 2026-12-05
 
 ### Added

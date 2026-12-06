@@ -32,6 +32,7 @@ dependencies = [
 experimental = ["cryptography>=48"]
 
 [project.urls]
+Documentation = "https://pypaseto.readthedocs.io/"
 Repository = "https://github.com/rlittlefield/pypaseto"
 Changelog = "https://github.com/rlittlefield/pypaseto/blob/main/CHANGELOG.md"
 Issues = "https://github.com/rlittlefield/pypaseto/issues"
@@ -44,21 +45,32 @@ dev = [
     "mypy>=1.13",
     "cryptography>=48",
 ]
+docs = [
+    "sphinx>=9.1",
+    "myst-parser>=5.0",
+    "furo>=2025.12.19",
+    "cryptography>=48",
+]
+
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.12" } # Sphinx 9.1+
 
 [build-system]
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
-include = ["paseto", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+include = ["paseto", "tests", "docs/*.md", "docs/conf.py", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 filterwarnings = [
     "error",
-    # tests import paseto.experimental on purpose; test_experimental.py checks the warning
-    "ignore::paseto.exceptions.PasetoExperimentalWarning",
+    # Tests import paseto.experimental on purpose; test_experimental.py checks the
+    # warning. Matched by message, since naming the class would make pytest import
+    # paseto before coverage starts, and its module-level lines would count as missed.
+    "ignore:paseto.experimental:FutureWarning",
 ]
 
 [tool.coverage.run]
