@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-06
+
 ### Security
 - `SymmetricKey` rejects keys shorter than 32 bytes with `PasetoException`.
   v3 and v4 accepted keys of any length, even empty, so a misconfigured key
@@ -155,7 +157,8 @@ if you're upgrading from 2.x, read them, including the breaking changes.
 - Adding support for python 3.11 and 3.12
 - Dependency updates for pendulum, pysodium, pycryptodomex
 
-[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/rlittlefield/pypaseto/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/rlittlefield/pypaseto/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/rlittlefield/pypaseto/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/rlittlefield/pypaseto/compare/c2c231d...v3.0.0
