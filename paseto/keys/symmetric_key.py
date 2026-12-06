@@ -8,7 +8,7 @@ from Cryptodome.Protocol.KDF import HKDF
 
 from paseto import _crypto
 from paseto.exceptions import PasetoException
-from paseto.helpers import b64decode, b64encode
+from paseto.helpers import b64decode, b64encode, warn_at_caller
 from paseto.protocols.protocol import Protocol
 from paseto.protocols.v2 import ProtocolVersion2
 from paseto.protocols.v3 import ProtocolVersion3
@@ -20,7 +20,9 @@ class SymmetricKey:
     A key for ``local`` tokens, which both encrypts and decrypts.
 
     ``key_material`` must be 32 random bytes; use ``generate()`` to make a
-    new key. ``protocol`` defaults to v4.
+    new key. Shorter keys raise ``PasetoException``. Longer ones are
+    deprecated, and will be rejected in pypaseto 4.0. ``protocol`` defaults
+    to v4.
     """
 
     key_type = "local"
@@ -31,8 +33,24 @@ class SymmetricKey:
     def __init__(
         self, key_material: bytes, protocol: type[Protocol] | None = None
     ) -> None:
+        protocol = protocol or ProtocolVersion4
+        # HKDF and BLAKE2b accept keys of other lengths, even empty ones, so
+        # without this check a misconfigured key would produce forgeable tokens.
+        expected = protocol.symmetric_key_byte_length
+        if len(key_material) != expected:
+            message = (
+                f"a {protocol.header.decode()} local key must be {expected} bytes, "
+                f"not {len(key_material)}"
+            )
+            if len(key_material) < expected:
+                raise PasetoException(message)
+            # Not weak in itself, and v3/v4 tokens made with one are in use.
+            warn_at_caller(
+                f"{message}; longer keys will be rejected in pypaseto 4.0",
+                DeprecationWarning,
+            )
         self.key = key_material
-        self.protocol: type[Protocol] = protocol or ProtocolVersion4
+        self.protocol: type[Protocol] = protocol
 
     def __repr__(self) -> str:
         # never include key material in reprs/logs
