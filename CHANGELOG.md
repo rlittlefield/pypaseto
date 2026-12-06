@@ -6,6 +6,12 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Documentation at <https://pypaseto.readthedocs.io/>, with guides and an API
+  reference. The README is now a short overview, and its links also work on
+  PyPI.
+- Docstrings for the rest of the public API.
+
 ## [3.1.0] - 2026-12-05
 
 ### Added

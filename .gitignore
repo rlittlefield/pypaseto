@@ -11,6 +11,7 @@ htmlcov/
 venv/
 py3env/
 build/
+docs/_build/
 dist/
 *.egg-info/
 .vscode/
