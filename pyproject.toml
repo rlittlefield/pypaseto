@@ -67,8 +67,10 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 filterwarnings = [
     "error",
-    # tests import paseto.experimental on purpose; test_experimental.py checks the warning
-    "ignore::paseto.exceptions.PasetoExperimentalWarning",
+    # Tests import paseto.experimental on purpose; test_experimental.py checks the
+    # warning. Matched by message, since naming the class would make pytest import
+    # paseto before coverage starts, and its module-level lines would count as missed.
+    "ignore:paseto.experimental:FutureWarning",
 ]
 
 [tool.coverage.run]
