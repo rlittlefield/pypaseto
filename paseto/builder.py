@@ -30,6 +30,7 @@ _FOOTER_KEY_CLAIMS = ("kid", "wpk")
 
 
 def check_footer_claims(footer: Mapping[str, Any]) -> None:
+    """Reject a ``kid`` or ``wpk`` holding a PASERK that's unsafe in a footer."""
     for name in _FOOTER_KEY_CLAIMS:
         value = footer.get(name)
         if isinstance(value, str) and _FORBIDDEN_PASERK.match(value):
@@ -182,20 +183,25 @@ class Builder:
         return new
 
     def without_claim(self, name: str) -> Builder:
+        """Remove a claim, if it's set."""
         claims = dict(self._claims)
         claims.pop(name, None)
         return self._copy(_claims=claims)
 
     def with_issuer(self, issuer: str) -> Builder:
+        """Set ``iss``, who issued the token."""
         return self.with_claim("iss", issuer)
 
     def with_subject(self, subject: str) -> Builder:
+        """Set ``sub``, who or what the token is about."""
         return self.with_claim("sub", subject)
 
     def with_audience(self, audience: str) -> Builder:
+        """Set ``aud``, who the token is for (a single string)."""
         return self.with_claim("aud", audience)
 
     def with_jti(self, jti: str) -> Builder:
+        """Set ``jti``, a unique identifier for the token."""
         return self.with_claim("jti", jti)
 
     def with_expiration(self, when: datetime | timedelta) -> Builder:

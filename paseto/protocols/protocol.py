@@ -4,7 +4,13 @@ from typing import Any, ClassVar
 
 
 class Protocol:
-    """Base class for the PASETO protocol versions."""
+    """
+    Base class for the PASETO protocol versions.
+
+    Pass a subclass, such as ``ProtocolVersion4``, wherever a ``protocol`` is
+    expected. The methods here are the low-level operations on raw bytes: they
+    don't check claims, not even ``exp``. Use ``Builder`` and ``Parser`` instead.
+    """
 
     symmetric_key_byte_length: ClassVar[int]
     nonce_size: ClassVar[int]
@@ -17,6 +23,7 @@ class Protocol:
     def encrypt(
         cls, data: bytes, key: Any, footer: bytes = b"", implicit: bytes = b""
     ) -> bytes:
+        """Encrypt ``data`` into a ``local`` token."""
         raise NotImplementedError
 
     @classmethod
@@ -27,12 +34,14 @@ class Protocol:
         footer: bytes | None = None,
         implicit: bytes = b"",
     ) -> bytes:
+        """Decrypt a ``local`` token. If ``footer`` is given, it must match."""
         raise NotImplementedError
 
     @classmethod
     def sign(
         cls, data: bytes, key: Any, footer: bytes = b"", implicit: bytes = b""
     ) -> bytes:
+        """Sign ``data`` into a ``public`` token."""
         raise NotImplementedError
 
     @classmethod
@@ -43,6 +52,10 @@ class Protocol:
         footer: bytes | None = None,
         implicit: bytes = b"",
     ) -> bytes:
+        """
+        Verify a ``public`` token and return its payload. If ``footer`` is
+        given, it must match.
+        """
         raise NotImplementedError
 
     # Asymmetric key handling for protocols beyond the built-in v2/v3/v4.

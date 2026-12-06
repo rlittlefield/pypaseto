@@ -31,18 +31,28 @@ KNOWN_RULES = frozenset({"exp"})
 
 
 class Encoder(typing.Protocol):
-    def dumps(self, var: Any) -> bytes: ...
+    """What ``create()`` and ``parse()`` need from a custom ``_encoder``."""
 
-    def loads(self, var: bytes) -> Any: ...
+    def dumps(self, var: Any) -> bytes:
+        """Serialize claims or a footer to bytes."""
+        ...
+
+    def loads(self, var: bytes) -> Any:
+        """Deserialize what ``dumps()`` produced."""
+        ...
 
 
 class JsonEncoder:
+    """The default encoder: compact JSON with sorted keys."""
+
     @classmethod
     def dumps(cls, var: Any) -> bytes:
+        """Serialize to JSON bytes."""
         return json.dumps(var, sort_keys=True, separators=(",", ":")).encode("utf8")
 
     @classmethod
     def loads(cls, var: bytes) -> Any:
+        """Deserialize JSON bytes."""
         return json.loads(var)
 
 

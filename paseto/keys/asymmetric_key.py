@@ -148,18 +148,22 @@ class AsymmetricSecretKey:
 
     @classmethod
     def v2(cls, key_material: bytes) -> AsymmetricSecretKey:
+        """A v2 secret key, in any form the class accepts (deprecated version)."""
         return cls(key_material=key_material, protocol=ProtocolVersion2)
 
     @classmethod
     def v3(cls, key_material: bytes) -> AsymmetricSecretKey:
+        """A v3 secret key, in any form the class accepts."""
         return cls(key_material=key_material, protocol=ProtocolVersion3)
 
     @classmethod
     def v4(cls, key_material: bytes) -> AsymmetricSecretKey:
+        """A v4 secret key, in any form the class accepts."""
         return cls(key_material=key_material, protocol=ProtocolVersion4)
 
     @classmethod
     def generate(cls, protocol: type[Protocol] | None = None) -> AsymmetricSecretKey:
+        """A new random secret key. ``protocol`` defaults to v4."""
         protocol = protocol or ProtocolVersion4
         if protocol is ProtocolVersion3:
             key_obj = ECC.generate(curve="NIST P-384")
@@ -191,9 +195,11 @@ class AsymmetricSecretKey:
     def from_encoded_string(
         cls, encoded: str | bytes, protocol: type[Protocol] | None = None
     ) -> AsymmetricSecretKey:
+        """Load a key from ``encode()``'s output. ``protocol`` defaults to v4."""
         return cls(key_material=b64decode(encoded), protocol=protocol)
 
     def get_public_key(self) -> AsymmetricPublicKey:
+        """The matching public key, for verifying tokens."""
         if self.protocol is ProtocolVersion3:
             public_key = self.ecc_key.public_key().export_key(
                 format="SEC1", compress=True
@@ -255,7 +261,7 @@ class AsymmetricPublicKey:
         return f"<AsymmetricPublicKey {self.protocol.header.decode()}>"
 
     def to_paserk(self) -> str:
-        """This key as a PASERK string (contains the key: keep it secret)."""
+        """This key as a PASERK string. Not secret, but never put it in a footer."""
         from paseto import paserk
 
         return paserk.serialize(self)
@@ -280,14 +286,17 @@ class AsymmetricPublicKey:
 
     @classmethod
     def v2(cls, key_material: bytes) -> AsymmetricPublicKey:
+        """A v2 public key, in any form the class accepts (deprecated version)."""
         return cls(key_material=key_material, protocol=ProtocolVersion2)
 
     @classmethod
     def v3(cls, key_material: bytes) -> AsymmetricPublicKey:
+        """A v3 public key, in any form the class accepts."""
         return cls(key_material=key_material, protocol=ProtocolVersion3)
 
     @classmethod
     def v4(cls, key_material: bytes) -> AsymmetricPublicKey:
+        """A v4 public key, in any form the class accepts."""
         return cls(key_material=key_material, protocol=ProtocolVersion4)
 
     def raw_bytes(self) -> bytes:
@@ -299,10 +308,12 @@ class AsymmetricPublicKey:
         return b64encode(self.key)
 
     def get_public_key(self) -> AsymmetricPublicKey:
+        """This key itself, so secret and public keys can be used alike."""
         return self
 
     @classmethod
     def from_encoded_string(
         cls, encoded: str | bytes, protocol: type[Protocol] | None = None
     ) -> AsymmetricPublicKey:
+        """Load a key from ``encode()``'s output. ``protocol`` defaults to v4."""
         return cls(key_material=b64decode(encoded), protocol=protocol)

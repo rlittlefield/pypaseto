@@ -1,21 +1,21 @@
 class PasetoException(Exception):
-    pass
+    """Base class for pypaseto's own exceptions."""
 
 
 class InvalidVersionException(PasetoException):
-    pass
+    """A token, key or PASERK is for a different protocol version."""
 
 
 class InvalidPurposeException(PasetoException):
-    pass
+    """A token or key is for the other purpose (``local`` or ``public``)."""
 
 
 class InvalidTokenException(PasetoException):
-    pass
+    """Not raised by pypaseto; kept so existing imports keep working."""
 
 
 class PasetoValidationError(PasetoException):
-    pass
+    """A token is authentic, but its claims or footer aren't acceptable."""
 
 
 class KeyNotFoundException(PasetoException):
@@ -27,7 +27,7 @@ class RuleViolation(PasetoValidationError):
 
 
 class PasetoTokenExpired(RuleViolation):
-    pass
+    """The token's ``exp`` claim is in the past."""
 
 
 class PasetoExperimentalWarning(FutureWarning):

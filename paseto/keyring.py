@@ -52,6 +52,7 @@ class KeyRing:
     def local(
         cls, protocol: type[Protocol], keys: Mapping[str, SymmetricKey] | None = None
     ) -> KeyRing:
+        """A ring of ``SymmetricKey`` objects. ``keys`` maps each ``kid`` to its key."""
         return cls(protocol, "local", keys)
 
     @classmethod
@@ -60,6 +61,7 @@ class KeyRing:
         protocol: type[Protocol],
         keys: Mapping[str, AsymmetricSecretKey | AsymmetricPublicKey] | None = None,
     ) -> KeyRing:
+        """A ring of asymmetric keys. ``keys`` maps each ``kid`` to its key."""
         return cls(protocol, "public", keys)
 
     def add(self, key: AnyKey, kid: str | None = None) -> str:
