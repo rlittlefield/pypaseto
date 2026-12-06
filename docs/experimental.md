@@ -1,0 +1,50 @@
+# Experimental: v5 and v6
+
+pypaseto has **experimental** support for the draft PASETO v5 and v6 versions,
+which sign `public` tokens with the post-quantum ML-DSA algorithm (FIPS 204):
+
+| Version | `local` | `public` |
+| --- | --- | --- |
+| v5 | AES-256-CTR + HMAC-SHA384 (as v3) | ML-DSA-87 |
+| v6 | XChaCha20 + BLAKE2b-MAC (as v4) | ML-DSA-44 |
+
+:::{warning}
+The v5/v6 specification is not final, and there are no official test vectors
+yet. Everything under `paseto.experimental` is **exempt from semantic
+versioning**: its API and token format may change incompatibly in any release,
+including patch releases. Don't use it for long-lived tokens.
+:::
+
+`public` tokens need the optional ML-DSA dependency:
+
+```sh
+pip install "paseto[experimental]"
+```
+
+Importing from `paseto.experimental` emits a
+`paseto.PasetoExperimentalWarning`, which you can silence:
+
+```python
+import warnings
+
+import paseto
+
+# acknowledge the experimental status (optional; silences the warning)
+warnings.filterwarnings("ignore", category=paseto.PasetoExperimentalWarning)
+
+from paseto.experimental.v6 import ProtocolVersion6
+from paseto.keys.asymmetric_key import AsymmetricSecretKey
+
+secret_key = AsymmetricSecretKey.generate(ProtocolVersion6)
+token = paseto.Builder.public(secret_key).with_subject("alice").encode()
+parsed = paseto.Parser.public(secret_key.get_public_key()).parse(token)
+```
+
+Secret keys are 32-byte ML-DSA seeds. Public keys are the raw ML-DSA public
+keys: 2592 bytes for v5, and 1312 for v6.
+
+v5/v6 tokens are parsed more strictly than earlier versions, as their
+specification requires. For example, an empty footer component is rejected.
+
+Not supported yet: PASERK for v5/v6 keys (so a key ring needs an explicit
+`kid`), and the specification's optional "opaque" token format.
