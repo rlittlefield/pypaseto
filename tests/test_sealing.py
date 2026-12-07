@@ -1,13 +1,16 @@
-"""k5.seal and k6.seal, which use separate KEM keys. The official vectors are
-in test_paserk_encrypted.py."""
+"""k5.seal and k6.seal, which use separate KEM keys. The official PASERK vectors
+are in test_paserk_encrypted.py."""
 
+import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 from paseto import Builder, paserk
 from paseto.exceptions import InvalidVersionException, PasetoException
+from paseto.experimental import _kem
 from paseto.experimental.sealing import SealingPublicKey, SealingSecretKey
 from paseto.experimental.v5 import ProtocolVersion5
 from paseto.experimental.v6 import ProtocolVersion6
@@ -81,6 +84,35 @@ def test_invalid_public_key(protocol):
     # FIPS 203's modulus check: every coefficient must be below 3329
     with pytest.raises(PasetoException, match=r"invalid ML-KEM-\d+ public key"):
         SealingPublicKey(b"\xff" * SIZES[protocol][1], protocol)
+
+
+# From draft-connolly-cfrg-xwing-kem-11, copied unchanged from
+# spec/test-vectors.json in github.com/dconnolly/draft-connolly-cfrg-xwing-kem
+XWING_VECTORS = json.loads(
+    (Path(__file__).parent / "xwing_vectors.json").read_text("utf-8")
+)
+
+
+@pytest.mark.parametrize("vector", XWING_VECTORS)
+def test_x_wing_draft_vectors(vector, monkeypatch):
+    v = {name: bytes.fromhex(value) for name, value in vector.items()}
+    assert _kem.X_WING.public_key(v["sk"]) == v["pk"]
+    assert _kem.X_WING.decapsulate(v["sk"], v["ct"]) == v["ss"]
+
+    # Encapsulate with the vector's randomness. cryptography can't fix ML-KEM's
+    # half, so take that from the vector's ciphertext; the rest is our code.
+    mlkem = _kem.X_WING._mlkem
+    mlkem_seed, _, _ = _kem.X_WING._expand(v["sk"])
+    mlkem_ciphertext = v["ct"][:1088]
+    mlkem_shared = mlkem.decapsulate(mlkem_seed, mlkem_ciphertext)
+
+    def encapsulate(public_key):
+        assert public_key == v["pk"][:1184]
+        return mlkem_shared, mlkem_ciphertext
+
+    monkeypatch.setattr(mlkem, "encapsulate", encapsulate)
+    monkeypatch.setattr(_kem.secrets, "token_bytes", lambda size: v["eseed"][32:])
+    assert _kem.X_WING.encapsulate(v["pk"]) == (v["ss"], v["ct"])
 
 
 def test_x_wing_rejects_low_order_points():
