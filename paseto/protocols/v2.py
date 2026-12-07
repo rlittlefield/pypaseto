@@ -43,6 +43,7 @@ class ProtocolVersion2(Protocol):
     mac_size = 32
     sign_size = _crypto.SIGN_BYTES
     header = b"v2"
+    _paserk_version = "k2"
 
     @classmethod
     def generate_asymmetric_secret_key(cls) -> AsymmetricSecretKey:

@@ -64,17 +64,18 @@ def _split(data: bytes, *sizes: int) -> list[bytes]:
 # -- pie: symmetric key wrapping ---------------------------------------------
 
 
-def _pie_v3_auth_key(wrapping_key: bytes, nonce: bytes) -> bytes:
-    # Truncated to 32 bytes: the spec text says HMAC-SHA384 without
+def _pie_v3_auth_key(header: bytes, wrapping_key: bytes, nonce: bytes) -> bytes:
+    # k3 truncates this to 32 bytes: the spec text says HMAC-SHA384 without
     # truncation, but paragonie/paserk-php truncates and the official
-    # vectors follow it.
-    return _hmac_sha384(wrapping_key, _PIE_AUTH + nonce)[:32]
+    # vectors follow it. k5 follows the spec text in all three.
+    auth_key = _hmac_sha384(wrapping_key, _PIE_AUTH + nonce)
+    return auth_key[:32] if header.startswith(b"k3.") else auth_key
 
 
 def pie_wrap_v3(header: bytes, plaintext: bytes, wrapping_key: bytes) -> bytes:
     nonce = secrets.token_bytes(32)
     x = _hmac_sha384(wrapping_key, _PIE_ENCRYPT + nonce)
-    auth_key = _pie_v3_auth_key(wrapping_key, nonce)
+    auth_key = _pie_v3_auth_key(header, wrapping_key, nonce)
     ciphertext = _aes_ctr(x[:32], x[32:], plaintext)
     tag = _hmac_sha384(auth_key, header + nonce + ciphertext)
     return tag + nonce + ciphertext
@@ -82,7 +83,7 @@ def pie_wrap_v3(header: bytes, plaintext: bytes, wrapping_key: bytes) -> bytes:
 
 def pie_unwrap_v3(header: bytes, data: bytes, wrapping_key: bytes) -> bytes:
     tag, nonce, ciphertext = _split(data, 48, 32)
-    auth_key = _pie_v3_auth_key(wrapping_key, nonce)
+    auth_key = _pie_v3_auth_key(header, wrapping_key, nonce)
     _check_tag(_hmac_sha384(auth_key, header + nonce + ciphertext), tag, "pie tag")
     x = _hmac_sha384(wrapping_key, _PIE_ENCRYPT + nonce)
     return _aes_ctr(x[:32], x[32:], ciphertext)
@@ -137,11 +138,15 @@ def pbkw_wrap_v3(
 
 
 def pbkw_unwrap_v3(
-    header: bytes, data: bytes, password: str | bytes, max_iterations: int
+    header: bytes,
+    data: bytes,
+    password: str | bytes,
+    key_length: int,
+    max_iterations: int,
 ) -> bytes:
     salt, iteration_bytes, nonce, rest = _split(data, 32, 4, 16)
-    if len(rest) < 48:
-        raise PasetoException("the wrapped key is too short")
+    if len(rest) != key_length + 48:  # checked before the slow PBKDF2
+        raise PasetoException("the wrapped key has the wrong length")
     edk, tag = rest[:-48], rest[-48:]
     (iterations,) = struct.unpack(">I", iteration_bytes)
     if not 1 <= iterations <= max_iterations:
@@ -193,12 +198,13 @@ def pbkw_unwrap_v4(
     header: bytes,
     data: bytes,
     password: str | bytes,
+    key_length: int,
     max_memlimit: int,
     max_opslimit: int,
 ) -> bytes:
     salt, packed, nonce, rest = _split(data, 16, 16, 24)
-    if len(rest) < 32:
-        raise PasetoException("the wrapped key is too short")
+    if len(rest) != key_length + 32:  # checked before the slow Argon2id
+        raise PasetoException("the wrapped key has the wrong length")
     edk, tag = rest[:-32], rest[-32:]
     memlimit, opslimit, parallelism = struct.unpack(">QII", packed)
     if parallelism != 1:

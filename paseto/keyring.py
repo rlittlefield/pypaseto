@@ -72,8 +72,7 @@ class KeyRing:
         Without a ``kid``, the key's PASERK ID is used: its ``lid`` in a
         ``local`` ring, and the ``pid`` of its public key in a ``public``
         ring, for secret and public keys alike. That way a signer's ring and
-        a verify-only ring give the same key the same ``kid``. (PASERK
-        isn't defined for v5/v6, so those need an explicit ``kid``.)
+        a verify-only ring give the same key the same ``kid``.
         """
         if kid is None:
             kid = self._default_kid(key)

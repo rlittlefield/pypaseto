@@ -15,6 +15,9 @@ follows [Semantic Versioning](https://semver.org/).
   The v2 deprecation warning gives the same advice.
 
 ### Added
+- PASERK for the experimental v5 and v6 keys (`k5` and `k6`): every type
+  except `seal`. Key rings now give these keys a default `kid`. Tested against
+  all official vectors for these types.
 - The experimental v5 and v6 protocols are tested against the official PASETO
   test vectors, published on 2026-12-05. All of them pass without changes to
   the library.

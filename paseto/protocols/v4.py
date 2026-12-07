@@ -30,6 +30,7 @@ class ProtocolVersion4(Protocol):
     mac_size = 32
     sign_size = _crypto.SIGN_BYTES
     header = b"v4"
+    _paserk_version = "k4"
     supports_implicit_assertions = True
 
     @classmethod

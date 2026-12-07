@@ -16,7 +16,7 @@ long-lived tokens.
 :::
 
 Both versions are tested against the official
-[PASETO v5 and v6 test vectors](https://github.com/paseto-standard/test-vectors).
+[PASETO and PASERK test vectors](https://github.com/paseto-standard/test-vectors).
 
 `public` tokens need the optional ML-DSA dependency:
 
@@ -49,5 +49,14 @@ keys: 2592 bytes for v5, and 1312 for v6.
 v5/v6 tokens are parsed more strictly than earlier versions, as their
 specification requires. For example, an empty footer component is rejected.
 
-Not supported yet: PASERK for v5/v6 keys (so a key ring needs an explicit
-`kid`), and the specification's optional "opaque" token format.
+[PASERK](paserk.md) works for v5 and v6 keys too, except for sealing:
+
+```python
+stored = secret_key.to_paserk()  # 'k6.secret.…'
+secret_key = AsymmetricSecretKey.from_paserk(stored, ProtocolVersion6)
+secret_key.get_public_key().paserk_id()  # 'k6.pid.…'
+```
+
+Not supported yet: sealing keys (`k5.seal` and `k6.seal`), which needs separate
+post-quantum encryption keys, and the specification's optional "opaque" token
+format.

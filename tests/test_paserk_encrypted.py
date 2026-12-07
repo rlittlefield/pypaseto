@@ -8,6 +8,8 @@ import pytest
 
 from paseto import Builder, paserk
 from paseto.exceptions import InvalidVersionException, PasetoException
+from paseto.experimental.v5 import ProtocolVersion5
+from paseto.experimental.v6 import ProtocolVersion6
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from paseto.keys.symmetric_key import SymmetricKey
 from paseto.protocols.v2 import ProtocolVersion2
@@ -15,7 +17,13 @@ from paseto.protocols.v3 import ProtocolVersion3
 from paseto.protocols.v4 import ProtocolVersion4
 
 VECTORS = Path(__file__).parent / "paserk_vectors"
-PROTOCOLS = {"k2": ProtocolVersion2, "k3": ProtocolVersion3, "k4": ProtocolVersion4}
+PROTOCOLS = {
+    "k2": ProtocolVersion2,
+    "k3": ProtocolVersion3,
+    "k4": ProtocolVersion4,
+    "k5": ProtocolVersion5,
+    "k6": ProtocolVersion6,
+}
 # Cheap Argon2id / PBKDF2 settings for the tests that don't use vectors.
 FAST = {"memlimit": 8192 * 1024, "opslimit": 1, "iterations": 1000}
 
@@ -44,6 +52,17 @@ def generate(cls, protocol):
         return cls.generate(protocol=protocol)
 
 
+def check_failure(case, open_):
+    if case.get("comment") == "Valid PASERK of the wrong type.":
+        # unwrap() and password_unwrap() open both types; the class of the key
+        # they return tells them apart
+        other = AsymmetricSecretKey if ".local" in case["name"] else SymmetricKey
+        assert type(open_()) is other
+        return
+    with pytest.raises(PasetoException):
+        open_()
+
+
 ignore_v2 = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
 
@@ -58,8 +77,7 @@ def test_wrap_vectors(version, case):
     protocol = PROTOCOLS[version]
     wrapping_key = SymmetricKey(bytes.fromhex(case["wrapping-key"]), protocol)
     if case["expect-fail"]:
-        with pytest.raises(PasetoException):
-            paserk.unwrap(case["paserk"], wrapping_key)
+        check_failure(case, lambda: paserk.unwrap(case["paserk"], wrapping_key))
         return
     expected = bytes.fromhex(case["unwrapped"])
     if version == "k3" and case["name"].startswith("k3.secret") and not any(expected):
@@ -81,8 +99,9 @@ def test_password_vectors(version, case):
     # the hex string itself is the password, as in paserk-php's tests
     password = case["password"]
     if case["expect-fail"]:
-        with pytest.raises(PasetoException):
-            paserk.password_unwrap(case["paserk"], password, protocol)
+        check_failure(
+            case, lambda: paserk.password_unwrap(case["paserk"], password, protocol)
+        )
         return
     key = paserk.password_unwrap(case["paserk"], password, protocol)
     assert raw(key) == bytes.fromhex(case["unwrapped"])
@@ -198,18 +217,18 @@ def test_tampering_fails(protocol):
             open_(bad)
 
 
-def test_header_is_authenticated():
-    # a local-wrap relabeled as secret-wrap must fail the tag check
-    key = SymmetricKey.generate(ProtocolVersion4)
-    wrapping = SymmetricKey.generate(ProtocolVersion4)
+@pytest.mark.parametrize("protocol", [ProtocolVersion5, ProtocolVersion6])
+def test_header_is_authenticated(protocol):
+    # a local-wrap relabeled as secret-wrap must fail the tag check. In k5 and
+    # k6, both types have the same length, so nothing else would catch it.
+    key = SymmetricKey.generate(protocol)
+    wrapping = SymmetricKey.generate(protocol)
     wrapped = paserk.wrap(key, wrapping)
     with pytest.raises(PasetoException, match="tampered"):
         paserk.unwrap(wrapped.replace("local-wrap", "secret-wrap"), wrapping)
     pw = paserk.password_wrap(key, "pw", **FAST)
     with pytest.raises(PasetoException, match="tampered"):
-        paserk.password_unwrap(
-            pw.replace("local-pw", "secret-pw"), "pw", ProtocolVersion4
-        )
+        paserk.password_unwrap(pw.replace("local-pw", "secret-pw"), "pw", protocol)
 
 
 def test_versions_must_match():
@@ -303,6 +322,16 @@ def test_deserialize_points_to_the_right_function():
         paserk.deserialize(paserk.seal(key, public), ProtocolVersion4)
 
 
+@pytest.mark.parametrize("protocol", [ProtocolVersion5, ProtocolVersion6])
+def test_sealing_unsupported_for_v5_and_v6(protocol):
+    key = SymmetricKey.generate(protocol)
+    secret = AsymmetricSecretKey.generate(protocol)
+    with pytest.raises(InvalidVersionException, match="sealing isn't supported"):
+        paserk.seal(key, secret.get_public_key())
+    with pytest.raises(InvalidVersionException, match="sealing isn't supported"):
+        paserk.unseal("k5.seal.AAAA", secret)
+
+
 # -- password cost limits --------------------------------------------------------
 
 
@@ -380,12 +409,19 @@ def test_safe_encrypted_types_are_allowed_in_footers():
 
 @pytest.mark.parametrize(
     ("protocol", "version", "size"),
-    [(ProtocolVersion3, "k3", 52 + 40), (ProtocolVersion4, "k4", 56 + 20)],
+    [
+        (ProtocolVersion3, "k3", 52 + 40),  # too short to hold the tag
+        (ProtocolVersion4, "k4", 56 + 20),
+        (ProtocolVersion5, "k5", 132 - 1),
+        (ProtocolVersion5, "k5", 132 + 1),
+        (ProtocolVersion6, "k6", 120 - 1),
+        (ProtocolVersion6, "k6", 120 + 1),
+    ],
 )
-def test_truncated_password_paserk(protocol, version, size):
-    # all the parameters, but too short to hold the tag
+def test_password_paserk_length_checked_first(protocol, version, size):
+    # the all-zero cost parameters are invalid too, but the length comes first
     bad = f"{version}.local-pw." + paserk.b64encode(bytes(size)).decode()
-    with pytest.raises(PasetoException, match="too short"):
+    with pytest.raises(PasetoException, match="wrong length"):
         paserk.password_unwrap(bad, "pw", protocol)
 
 

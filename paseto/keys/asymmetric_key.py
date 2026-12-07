@@ -180,8 +180,8 @@ class AsymmetricSecretKey:
 
     def raw_bytes(self) -> bytes:
         """
-        The raw secret key: the 64-byte Ed25519 secret key for v2/v4, or the
-        48-byte big-endian scalar for v3.
+        The raw secret key: the 64-byte Ed25519 secret key for v2/v4, the
+        48-byte big-endian scalar for v3, or the 32-byte ML-DSA seed for v5/v6.
         """
         if self.protocol is ProtocolVersion3:
             return int(self.ecc_key.d).to_bytes(P384_SCALAR_BYTES, byteorder="big")
