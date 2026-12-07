@@ -1,11 +1,11 @@
 """
 Tests for the experimental PASETO v5/v6 protocols.
 
-There are no official v5/v6 test vectors yet. ``local`` tokens are checked
-against an independent re-implementation of the spec text below (hashlib /
-hmac / pycryptodome primitives directly, not paseto's code paths); ``public``
-tokens get round-trip, tamper, structure and key-size tests. Replace these
-with the upstream vectors once paseto-standard/test-vectors publishes them.
+The official vectors are in test_experimental_vectors.py. Here, ``local``
+tokens are also checked against an independent re-implementation of the spec
+text below (hashlib / hmac / pycryptodome primitives directly, not paseto's
+code paths); ``public`` tokens get round-trip, tamper, structure and key-size
+tests.
 """
 
 import base64

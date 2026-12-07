@@ -14,6 +14,11 @@ follows [Semantic Versioning](https://semver.org/).
   [which version to use](https://pypaseto.readthedocs.io/en/latest/#signed-tokens-and-256-bit-curves).
   The v2 deprecation warning gives the same advice.
 
+### Added
+- The experimental v5 and v6 protocols are tested against the official PASETO
+  test vectors, published on 2026-12-05. All of them pass without changes to
+  the library.
+
 ## [3.2.0] - 2026-12-06
 
 ### Security

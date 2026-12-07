@@ -87,14 +87,15 @@ def vector_test(protocol, vector):
         assert from_pem_pk.key == public_key.key
 
     # ...and signing must produce a token that verifies. Ed25519 (v2/v4) is
-    # deterministic, so there it must reproduce the vector byte-for-byte.
+    # deterministic, so there it must reproduce the vector byte-for-byte. The
+    # v5/v6 vectors fix ML-DSA's signing randomness, which cryptography can't.
     signed = protocol.sign(
         data=vector["payload"].encode(),
         key=secret_key,
         footer=footer,
         implicit=implicit,
     )
-    if protocol is ProtocolVersion3:
+    if protocol is ProtocolVersion3 or "signing-randomness" in vector:
         assert (
             protocol.verify(
                 sign_msg=signed, key=public_key, footer=footer, implicit=implicit

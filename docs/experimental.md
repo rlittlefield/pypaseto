@@ -9,11 +9,14 @@ which sign `public` tokens with the post-quantum ML-DSA algorithm (FIPS 204):
 | v6 | XChaCha20 + BLAKE2b-MAC (as v4) | ML-DSA-44 |
 
 :::{warning}
-The v5/v6 specification is not final, and there are no official test vectors
-yet. Everything under `paseto.experimental` is **exempt from semantic
-versioning**: its API and token format may change incompatibly in any release,
-including patch releases. Don't use it for long-lived tokens.
+The v5/v6 specification is not final. Everything under `paseto.experimental`
+is **exempt from semantic versioning**: its API and token format may change
+incompatibly in any release, including patch releases. Don't use it for
+long-lived tokens.
 :::
+
+Both versions are tested against the official
+[PASETO v5 and v6 test vectors](https://github.com/paseto-standard/test-vectors).
 
 `public` tokens need the optional ML-DSA dependency:
 
