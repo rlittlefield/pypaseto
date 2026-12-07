@@ -91,16 +91,30 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"{name} is not valid JSON")
 
 
-def loads(data: bytes, *, what: str) -> Any:
+def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """An ``object_pairs_hook`` that rejects duplicate keys."""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise PasetoException("a JSON object has duplicate keys")
+    return result
+
+
+def loads(data: bytes, *, what: str, unique_keys: bool = False) -> Any:
     """Strictly decode UTF-8 JSON, raising PasetoException on any problem."""
     try:
-        return json.loads(data.decode("utf-8"), parse_constant=_reject_constant)
+        return json.loads(
+            data.decode("utf-8"),
+            parse_constant=_reject_constant,
+            object_pairs_hook=unique_object if unique_keys else None,
+        )
     except (UnicodeDecodeError, ValueError, RecursionError) as e:
         raise PasetoException(f"{what} is not valid JSON") from e
 
 
-def loads_object(data: bytes, *, what: str) -> dict[str, Any]:
-    decoded = loads(data, what=what)
+def loads_object(
+    data: bytes, *, what: str, unique_keys: bool = False
+) -> dict[str, Any]:
+    decoded = loads(data, what=what, unique_keys=unique_keys)
     if not isinstance(decoded, dict):
         raise PasetoException(f"{what} must be a JSON object")
     return decoded

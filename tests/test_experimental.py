@@ -286,6 +286,48 @@ def test_truncated_local_payload_rejected(protocol):
         protocol.decrypt(short, key)
 
 
+# -- spec: payload processing --------------------------------------------------
+
+EXP = b'"exp":"2099-01-01T00:00:00+00:00"'
+
+
+@pytest.mark.parametrize("protocol", [*PROTOCOLS, ProtocolVersion4])
+@pytest.mark.parametrize(
+    "claims",
+    [
+        b'{"sub":"alice","sub":"admin",' + EXP + b"}",
+        b'{"sub":"alice","\\u0073ub":"admin",' + EXP + b"}",  # escaped "s"
+        b'{"sub":"admin","x":[{"a":1,"a":2}],' + EXP + b"}",  # nested
+    ],
+)
+def test_duplicate_claims_rejected(protocol, claims):
+    key = protocol.generate_symmetric_key()
+    token = protocol.encrypt(claims, key)
+    if protocol is ProtocolVersion4:  # accepted until pypaseto 4.0
+        assert paseto.Parser.local(key).parse(token).subject == "admin"
+        assert paseto.parse(key, token)["message"]["sub"] == "admin"
+        return
+    with pytest.raises(PasetoException, match="duplicate keys"):
+        paseto.Parser.local(key).parse(token)
+    with pytest.raises(PasetoException, match="duplicate keys"):
+        paseto.parse(key, token)
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_duplicate_footer_keys_rejected(protocol):
+    key = protocol.generate_symmetric_key()
+    token = protocol.encrypt(b"{" + EXP + b"}", key, b'{"kid":"a","kid":"b"}')
+    ring = paseto.KeyRing.local(protocol, {"a": key, "b": key})
+    with pytest.raises(PasetoException, match="duplicate keys"):
+        paseto.Parser.local(ring).parse(token)
+    with pytest.raises(PasetoException, match="duplicate keys"):
+        paseto.parse(key, token)
+    # without a key ring, the Parser doesn't decode the footer until asked to
+    parsed = paseto.Parser.local(key).parse(token)
+    with pytest.raises(PasetoException, match="duplicate keys"):
+        parsed.footer_json()
+
+
 # -- algorithm lucidity ------------------------------------------------------
 
 

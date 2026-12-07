@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from . import _json
 from .exceptions import (
     InvalidPurposeException,
     PasetoException,
@@ -54,6 +55,12 @@ class JsonEncoder:
     def loads(cls, var: bytes) -> Any:
         """Deserialize JSON bytes."""
         return json.loads(var)
+
+
+class _UniqueKeysEncoder(JsonEncoder):
+    @classmethod
+    def loads(cls, var: bytes) -> Any:
+        return json.loads(var, object_pairs_hook=_json.unique_object)
 
 
 def _now() -> datetime:
@@ -188,6 +195,9 @@ def parse(
         purpose = "local"
     else:
         raise ValueError("invalid key")
+
+    if _encoder is JsonEncoder and key.protocol._unique_json_keys:
+        _encoder = _UniqueKeysEncoder
 
     if purpose == "local":
         result = key.protocol.decrypt(data=token, key=key)

@@ -1,7 +1,7 @@
 # Experimental: v5 and v6
 
-pypaseto has **experimental** support for the draft PASETO v5 and v6 versions,
-which sign `public` tokens with the post-quantum ML-DSA algorithm (FIPS 204):
+pypaseto has **experimental** support for PASETO v5 and v6, which sign `public`
+tokens with the post-quantum ML-DSA algorithm (FIPS 204):
 
 | Version | `local` | `public` |
 | --- | --- | --- |
@@ -9,10 +9,11 @@ which sign `public` tokens with the post-quantum ML-DSA algorithm (FIPS 204):
 | v6 | XChaCha20 + BLAKE2b-MAC (as v4) | ML-DSA-44 |
 
 :::{warning}
-The v5/v6 specification is not final. Everything under `paseto.experimental`
-is **exempt from semantic versioning**: its API and token format may change
-incompatibly in any release, including patch releases. Don't use it for
-long-lived tokens.
+PASETO v5 and v6 were only released in December 2026, in version 1.1 of the
+specification, and few libraries support them yet. Until pypaseto's support has
+been used more widely, everything under `paseto.experimental` is **exempt from
+semantic versioning**: it may change incompatibly in any release, including
+patch releases. Don't use it for long-lived tokens.
 
 This includes PASERK for v5 and v6 keys (`k5` and `k6`): don't make one your
 only copy of a key.
@@ -50,7 +51,8 @@ Secret keys are 32-byte ML-DSA seeds. Public keys are the raw ML-DSA public
 keys: 2592 bytes for v5, and 1312 for v6.
 
 v5/v6 tokens are parsed more strictly than earlier versions, as their
-specification requires. For example, an empty footer component is rejected.
+specification requires. For example, an empty footer component is rejected, and
+so are JSON claims and footers with duplicate keys.
 
 [PASERK](paserk.md) works for v5 and v6 keys too, except for sealing:
 

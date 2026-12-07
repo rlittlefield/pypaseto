@@ -5,9 +5,6 @@ PASETO v6 ("Sodium post-quantum"). **Experimental**; see :mod:`paseto.experiment
   from the header.
 * ``v6.public``: pure ML-DSA-44 (FIPS 204), 32-byte seed secret keys.
   Requires ``pip install "paseto[experimental]"``.
-
-The v6 specification notes ML-DSA-44 is used "for now" because FN-DSA is not
-yet available, so ``v6.public`` in particular may change.
 """
 
 from __future__ import annotations
