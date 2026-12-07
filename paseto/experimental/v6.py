@@ -22,6 +22,7 @@ class ProtocolVersion6(PostQuantumProtocol):
     """PASETO v6, with ML-DSA-44 signatures. **Experimental.**"""
 
     header = b"v6"
+    _paserk_version = "k6"
     supports_implicit_assertions = True
     mac_size = ProtocolVersion4.mac_size
     sign_size = _mldsa.ML_DSA_44.signature_bytes

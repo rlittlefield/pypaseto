@@ -1,20 +1,31 @@
 import json
-import warnings
 from pathlib import Path
 
 import pytest
 
 from paseto import Builder, KeyRing, Parser, paserk
 from paseto.exceptions import InvalidVersionException, PasetoException
+from paseto.experimental.v5 import ProtocolVersion5
+from paseto.experimental.v6 import ProtocolVersion6
 from paseto.helpers import b64encode
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from paseto.keys.symmetric_key import SymmetricKey
+from paseto.protocols.protocol import Protocol
 from paseto.protocols.v2 import ProtocolVersion2
 from paseto.protocols.v3 import ProtocolVersion3
 from paseto.protocols.v4 import ProtocolVersion4
 
 VECTORS = Path(__file__).parent / "paserk_vectors"
-PROTOCOLS = {"k2": ProtocolVersion2, "k3": ProtocolVersion3, "k4": ProtocolVersion4}
+PROTOCOLS = {
+    "k2": ProtocolVersion2,
+    "k3": ProtocolVersion3,
+    "k4": ProtocolVersion4,
+    "k5": ProtocolVersion5,
+    "k6": ProtocolVersion6,
+}
+# k5/k6 local and secret keys are the same length, so these are valid PASERKs,
+# and only a caller that expects one type can reject the other.
+WRONG_TYPE = ("Incorrect PASERK type.", "Valid PASERK of the wrong type.")
 KEY_CLASSES = {
     "local": SymmetricKey,
     "lid": SymmetricKey,
@@ -59,7 +70,9 @@ def test_official_vectors(version, key_type, case):
     protocol = PROTOCOLS[version]
     if case["expect-fail"]:
         with pytest.raises(PasetoException):
-            if case["key"] is None:
+            if version in ("k5", "k6") and case["comment"] in WRONG_TYPE:
+                KEY_CLASSES[key_type].from_paserk(case["paserk"], protocol)
+            elif case["key"] is None:
                 paserk.deserialize(case["paserk"], protocol)
             else:
                 key = build_key(version, key_type, case)
@@ -162,15 +175,19 @@ def test_from_paserk_checks_the_type():
         AsymmetricPublicKey.from_paserk(LOCAL.to_paserk(), ProtocolVersion4)
 
 
-def test_unsupported_versions():
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        from paseto.experimental.v6 import ProtocolVersion6
-    key = SymmetricKey.generate(ProtocolVersion6)
-    with pytest.raises(InvalidVersionException, match="v6"):
+@pytest.mark.parametrize("base", [Protocol, ProtocolVersion4])
+def test_unsupported_versions(base):
+    class ProtocolVersion9(base):
+        header = b"v9"
+        symmetric_key_byte_length = 32
+
+    key = SymmetricKey.generate(ProtocolVersion9)
+    with pytest.raises(InvalidVersionException, match="v9"):
         paserk.serialize(key)
     with pytest.raises(InvalidVersionException):
-        paserk.deserialize("k6.local.abc", ProtocolVersion6)
+        paserk.deserialize("k9.local.abc", ProtocolVersion9)
+    with pytest.raises(ValueError, match="give a kid"):
+        KeyRing.local(ProtocolVersion9).add(key)
     with pytest.raises(TypeError):
         paserk.serialize(object())
 
@@ -199,10 +216,13 @@ def test_key_ring_defaults_kid_to_paserk_id():
     assert ring.get(LOCAL.paserk_id()) is LOCAL
 
 
-def test_public_rings_use_the_pid_for_secret_and_public_keys():
-    secret = AsymmetricSecretKey.generate(ProtocolVersion4)
-    signing = KeyRing.public(ProtocolVersion4)
-    verifying = KeyRing.public(ProtocolVersion4)
+@pytest.mark.parametrize(
+    "protocol", [ProtocolVersion4, ProtocolVersion5, ProtocolVersion6]
+)
+def test_public_rings_use_the_pid_for_secret_and_public_keys(protocol):
+    secret = AsymmetricSecretKey.generate(protocol)
+    signing = KeyRing.public(protocol)
+    verifying = KeyRing.public(protocol)
     kid = signing.add(secret)
     assert (
         kid
@@ -214,12 +234,5 @@ def test_public_rings_use_the_pid_for_secret_and_public_keys():
     assert Parser.public(verifying).parse(token).footer_json() == {"kid": kid}
 
 
-def test_explicit_kid_still_works_and_v6_needs_one():
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        from paseto.experimental.v6 import ProtocolVersion6
-    ring = KeyRing.local(ProtocolVersion6)
-    key = SymmetricKey.generate(ProtocolVersion6)
-    with pytest.raises(ValueError, match="give a kid"):
-        ring.add(key)
-    assert ring.add(key, "mine") == "mine"
+def test_explicit_kid_still_works():
+    assert KeyRing.local(ProtocolVersion4).add(LOCAL, "mine") == "mine"

@@ -60,6 +60,7 @@ class ProtocolVersion3(Protocol):
     mac_size = 48
     sign_size = 96
     header = b"v3"
+    _paserk_version = "k3"
     supports_implicit_assertions = True
     cipher_mode = AES.MODE_CTR
     hash_algorithm = sha384

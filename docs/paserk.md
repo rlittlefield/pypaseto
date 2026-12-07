@@ -2,7 +2,9 @@
 
 [PASERK](https://github.com/paseto-standard/paserk) is the standard string
 format for PASETO keys, shared with other PASETO libraries. pypaseto supports
-every type for v2, v3 and v4:
+every type for v2, v3 and v4, and every type except `seal` for the
+[experimental](experimental.md) v5 and v6. The `k5` and `k6` formats may change
+in any release, so don't make one your only copy of a key.
 
 | Type | What it is | Safe in a footer? |
 | --- | --- | --- |
@@ -60,7 +62,7 @@ local_key = paserk.unwrap(wrapped, wrapping_key)
 
 ### With a password
 
-v2 and v4 use Argon2id, and v3 uses PBKDF2-SHA384.
+v2, v4 and v6 use Argon2id, and v3 and v5 use PBKDF2-SHA384.
 
 ```python
 protected = paserk.password_wrap(local_key, "correct horse battery staple")

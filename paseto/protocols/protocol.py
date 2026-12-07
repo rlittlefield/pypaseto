@@ -18,6 +18,8 @@ class Protocol:
     sign_size: ClassVar[int]
     header: ClassVar[bytes]
     supports_implicit_assertions: ClassVar[bool] = False
+    # the PASERK version of this protocol's keys, such as "k4"
+    _paserk_version: ClassVar[str | None] = None
 
     @classmethod
     def encrypt(

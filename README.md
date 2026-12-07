@@ -19,7 +19,7 @@ An unofficial Python implementation of
 | **v4** | ✅ | ✅ | ✅ | **Recommended for `local`** |
 | **v3** | ✅ | ✅ | ✅ | **Recommended for `public`**, or if you need NIST-approved algorithms |
 | v2 | ✅ | ✅ | ✅ | Deprecated |
-| v5, v6 | 🧪 | 🧪 | ❌ | Post-quantum, [experimental](https://pypaseto.readthedocs.io/en/latest/experimental.html) |
+| v5, v6 | 🧪 | 🧪 | 🧪 | Post-quantum, [experimental](https://pypaseto.readthedocs.io/en/latest/experimental.html) |
 
 Why not v4 for signed tokens? See
 [which version to use](https://pypaseto.readthedocs.io/en/latest/#which-version-should-i-use).

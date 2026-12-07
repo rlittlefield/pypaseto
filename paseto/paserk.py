@@ -5,7 +5,9 @@ Serializes keys as ``k<version>.<type>.<data>`` strings and derives key IDs,
 following the PASERK specification (https://github.com/paseto-standard/paserk)
 and paragonie/paserk-php, its reference implementation.
 
-Supported for PASETO v2, v3 and v4 (``k2``, ``k3``, ``k4``):
+Supported for PASETO v2, v3 and v4 (``k2``, ``k3``, ``k4``), and for the
+experimental v5 and v6 (``k5``, ``k6``) except for ``seal``. Like the rest of
+v5 and v6, ``k5`` and ``k6`` are exempt from semantic versioning.
 
 =================== ============================================ =================
 Type                What                                         Safe in a footer?
@@ -42,9 +44,7 @@ from .helpers import b64decode, b64encode
 from .keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from .keys.symmetric_key import SymmetricKey
 from .protocols.protocol import Protocol
-from .protocols.v2 import ProtocolVersion2, _warn_deprecated
-from .protocols.v3 import ProtocolVersion3
-from .protocols.v4 import ProtocolVersion4
+from .protocols.v2 import _warn_deprecated
 
 __all__ = [
     "deserialize",
@@ -60,18 +60,20 @@ __all__ = [
 
 Key = SymmetricKey | AsymmetricSecretKey | AsymmetricPublicKey
 
-_VERSIONS: dict[type[Protocol], str] = {
-    ProtocolVersion2: "k2",
-    ProtocolVersion3: "k3",
-    ProtocolVersion4: "k4",
-}
-
 # Exact length of each type's raw key bytes, per version.
 _LENGTHS: dict[str, dict[str, int]] = {
     "k2": {"local": 32, "public": 32, "secret": 64},
     "k3": {"local": 32, "public": 49, "secret": 48},
     "k4": {"local": 32, "public": 32, "secret": 64},
+    # ML-DSA-87 and ML-DSA-44; the secret key is the seed
+    "k5": {"local": 32, "public": 2592, "secret": 32},
+    "k6": {"local": 32, "public": 1312, "secret": 32},
 }
+
+# k3 and k5 use AES-CTR, HMAC-SHA384 and PBKDF2. The others use XChaCha20,
+# BLAKE2b and Argon2id.
+_NIST = ("k3", "k5")
+_ED25519 = ("k2", "k4")
 
 _ID_TYPES = {"local": "lid", "public": "pid", "secret": "sid"}
 _ENCRYPTED = {
@@ -94,12 +96,12 @@ MAX_ITERATIONS = 4 * DEFAULT_ITERATIONS
 
 
 def _version(protocol: type[Protocol]) -> str:
-    try:
-        version = _VERSIONS[protocol]
-    except KeyError:
+    # not inherited: a subclass is a different protocol
+    version: str | None = vars(protocol).get("_paserk_version")
+    if version is None:
         raise InvalidVersionException(
             f"PASERK isn't defined for {protocol.header.decode()} keys"
-        ) from None
+        )
     if version == "k2":
         _warn_deprecated()
     return version
@@ -145,7 +147,7 @@ def serialize(key: Key) -> str:
     version = _version(key.protocol)
     data = key.key if isinstance(key, SymmetricKey) else key.raw_bytes()
     _check_length(version, key_type, data)
-    if key_type == "secret" and version != "k3":
+    if key_type == "secret" and version in _ED25519:
         _check_ed25519_secret(data)
     return f"{version}.{key_type}.{b64encode(data).decode()}"
 
@@ -187,7 +189,7 @@ def deserialize(paserk: str, protocol: type[Protocol]) -> Key:
         if version == "k3" and data[:1] not in (b"\x02", b"\x03"):
             raise PasetoException("a k3.public key must be a compressed point")
         return AsymmetricPublicKey(data, protocol)
-    if version != "k3":
+    if version in _ED25519:
         _check_ed25519_secret(data)
     return AsymmetricSecretKey(data, protocol)
 
@@ -204,7 +206,7 @@ def key_id(key: Key) -> str:
     version, key_type, _ = serialized.split(".")
     header = f"{version}.{_ID_TYPES[key_type]}."
     message = (header + serialized).encode()
-    if version == "k3":
+    if version in _NIST:
         digest = hashlib.sha384(message).digest()[:33]
     else:
         digest = _crypto.generichash(message, outlen=33)
@@ -242,7 +244,7 @@ def _plaintext_key(
     _check_length(version, key_type, data)
     if key_type == "local":
         return SymmetricKey(data, protocol)
-    if version != "k3":
+    if version in _ED25519:
         _check_ed25519_secret(data)
     return AsymmetricSecretKey(data, protocol)
 
@@ -271,7 +273,7 @@ def wrap(key: SymmetricKey | AsymmetricSecretKey, wrapping_key: SymmetricKey) ->
     _check_length(version, "local", wrapping_key.key)
     plaintext = serialize(key).split(".", 2)[2]  # validates the key
     header = f"{version}.{key_type}-wrap.pie."
-    op = _paserk_ops.pie_wrap_v3 if version == "k3" else _paserk_ops.pie_wrap_v4
+    op = _paserk_ops.pie_wrap_v3 if version in _NIST else _paserk_ops.pie_wrap_v4
     data = op(header.encode(), b64decode(plaintext), wrapping_key.key)
     return header + b64encode(data).decode()
 
@@ -293,7 +295,7 @@ def unwrap(
     )
     key_type = wrap_type.split("-")[0]
     header = f"{version}.{wrap_type}.".encode()
-    op = _paserk_ops.pie_unwrap_v3 if version == "k3" else _paserk_ops.pie_unwrap_v4
+    op = _paserk_ops.pie_unwrap_v3 if version in _NIST else _paserk_ops.pie_unwrap_v4
     plaintext = op(header, data, wrapping_key.key)
     return _plaintext_key(version, key_type, plaintext, wrapping_key.protocol)
 
@@ -309,7 +311,7 @@ def password_wrap(
     """
     Encrypt ``key`` with a password: ``k4.local-pw.…`` or ``k4.secret-pw.…``.
 
-    v2/v4 use Argon2id (``memlimit`` bytes, ``opslimit`` passes); v3 uses
+    v2/v4/v6 use Argon2id (``memlimit`` bytes, ``opslimit`` passes); v3/v5 use
     PBKDF2-SHA384 with ``iterations``. The defaults match paragonie/paserk-php.
     Don't put the result in a token footer: anyone who sees it can try to
     guess the password offline.
@@ -318,7 +320,7 @@ def password_wrap(
     version = _version(key.protocol)
     plaintext = b64decode(serialize(key).split(".", 2)[2])  # validates the key
     header = f"{version}.{key_type}-pw."
-    if version == "k3":
+    if version in _NIST:
         data = _paserk_ops.pbkw_wrap_v3(
             header.encode(), plaintext, password, iterations
         )
@@ -350,27 +352,41 @@ def password_unwrap(
     """
     version = _version(protocol)
     pw_type, data = _split_encrypted(paserk, version, "local-pw|secret-pw")
+    key_type = pw_type.split("-")[0]
+    key_length = _LENGTHS[version][key_type]
     header = f"{version}.{pw_type}.".encode()
-    if version == "k3":
-        plaintext = _paserk_ops.pbkw_unwrap_v3(header, data, password, max_iterations)
+    if version in _NIST:
+        plaintext = _paserk_ops.pbkw_unwrap_v3(
+            header, data, password, key_length, max_iterations
+        )
     else:
         plaintext = _paserk_ops.pbkw_unwrap_v4(
-            header, data, password, max_memlimit, max_opslimit
+            header, data, password, key_length, max_memlimit, max_opslimit
         )
-    return _plaintext_key(version, pw_type.split("-")[0], plaintext, protocol)
+    return _plaintext_key(version, key_type, plaintext, protocol)
+
+
+def _sealing_version(protocol: type[Protocol]) -> str:
+    version = _version(protocol)
+    if version in ("k5", "k6"):
+        # These seal to separate KEM keys, not to ML-DSA signing keys.
+        raise InvalidVersionException(
+            f"sealing isn't supported for {protocol.header.decode()} keys"
+        )
+    return version
 
 
 def seal(key: SymmetricKey, public_key: AsymmetricPublicKey) -> str:
     """
     Encrypt the local ``key`` to ``public_key`` (``k4.seal.…``): only the
     holder of the matching secret key can recover it, with ``unseal()``.
-    Both keys must be for the same version.
+    Both keys must be for the same version. Not supported for v5/v6.
     """
     if not isinstance(key, SymmetricKey):
         raise TypeError("only local keys (SymmetricKey) can be sealed")
     if not isinstance(public_key, AsymmetricPublicKey):
         raise TypeError("keys are sealed to an AsymmetricPublicKey")
-    version = _version(public_key.protocol)
+    version = _sealing_version(public_key.protocol)
     if key.protocol is not public_key.protocol:
         raise InvalidVersionException(
             "the key and the public key must be for the same version"
@@ -390,7 +406,7 @@ def unseal(paserk: str, secret_key: AsymmetricSecretKey) -> SymmetricKey:
     """
     if not isinstance(secret_key, AsymmetricSecretKey):
         raise TypeError("sealed keys are opened with an AsymmetricSecretKey")
-    version = _version(secret_key.protocol)
+    version = _sealing_version(secret_key.protocol)
     _, data = _split_encrypted(paserk, version, "seal")
     header = f"{version}.seal.".encode()
     raw = b64decode(serialize(secret_key).split(".", 2)[2])  # validates the key
