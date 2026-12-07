@@ -6,7 +6,8 @@ following the PASERK specification (https://github.com/paseto-standard/paserk)
 and paragonie/paserk-php, its reference implementation.
 
 Supported for PASETO v2, v3 and v4 (``k2``, ``k3``, ``k4``), and for the
-experimental v5 and v6 (``k5``, ``k6``) except for ``seal``:
+experimental v5 and v6 (``k5``, ``k6``) except for ``seal``. Like the rest of
+v5 and v6, ``k5`` and ``k6`` are exempt from semantic versioning.
 
 =================== ============================================ =================
 Type                What                                         Safe in a footer?

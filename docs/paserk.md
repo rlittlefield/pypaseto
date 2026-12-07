@@ -3,7 +3,8 @@
 [PASERK](https://github.com/paseto-standard/paserk) is the standard string
 format for PASETO keys, shared with other PASETO libraries. pypaseto supports
 every type for v2, v3 and v4, and every type except `seal` for the
-[experimental](experimental.md) v5 and v6:
+[experimental](experimental.md) v5 and v6. The `k5` and `k6` formats may change
+in any release, so don't make one your only copy of a key.
 
 | Type | What it is | Safe in a footer? |
 | --- | --- | --- |

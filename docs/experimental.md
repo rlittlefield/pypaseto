@@ -13,6 +13,9 @@ The v5/v6 specification is not final. Everything under `paseto.experimental`
 is **exempt from semantic versioning**: its API and token format may change
 incompatibly in any release, including patch releases. Don't use it for
 long-lived tokens.
+
+This includes PASERK for v5 and v6 keys (`k5` and `k6`): don't make one your
+only copy of a key.
 :::
 
 Both versions are tested against the official
