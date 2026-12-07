@@ -34,11 +34,18 @@ class Token:
     or format.
     """
 
-    __slots__ = ("_claims", "_footer")
+    __slots__ = ("_claims", "_footer", "_unique_keys")
 
-    def __init__(self, claims: dict[str, Any], footer: bytes = b"") -> None:
+    def __init__(
+        self,
+        claims: dict[str, Any],
+        footer: bytes = b"",
+        *,
+        _unique_keys: bool = False,
+    ) -> None:
         self._claims = claims
         self._footer = footer
+        self._unique_keys = _unique_keys
 
     def __repr__(self) -> str:
         # claim values can be sensitive; show only their names
@@ -83,7 +90,9 @@ class Token:
             max_depth=max_depth,
             max_keys=max_keys,
         )
-        return _json.loads_object(self._footer, what="footer")
+        return _json.loads_object(
+            self._footer, what="footer", unique_keys=self._unique_keys
+        )
 
     def _string_claim(self, name: str) -> str | None:
         value = self._claims.get(name)

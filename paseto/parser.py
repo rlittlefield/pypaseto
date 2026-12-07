@@ -169,7 +169,9 @@ class Parser:
         kid = None
         if footer.startswith(b"{"):
             self._check_limits(footer, "footer")
-            kid = _json.loads_object(footer, what="footer").get("kid")
+            kid = _json.loads_object(
+                footer, what="footer", unique_keys=self.protocol._unique_json_keys
+            ).get("kid")
         if not isinstance(kid, str):
             raise KeyNotFoundException("the token's footer has no kid")
         key = self._key.get(kid)
@@ -206,7 +208,8 @@ class Parser:
             self._footer if self._footer is not None else _extract_footer_unsafe(token)
         )
         self._check_limits(payload, "claims")
-        claims = _json.loads_object(payload, what="claims")
-        parsed = Token(claims, footer)
+        unique_keys = self.protocol._unique_json_keys
+        claims = _json.loads_object(payload, what="claims", unique_keys=unique_keys)
+        parsed = Token(claims, footer, _unique_keys=unique_keys)
         run_rules(self.rules, parsed)
         return parsed

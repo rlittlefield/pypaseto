@@ -3,7 +3,7 @@ Experimental PASETO features.
 
 Everything under ``paseto.experimental`` is **exempt from semantic
 versioning**: it may change incompatibly, or be removed, in any release
-(including patch releases) while the underlying specifications settle.
+(including patch releases) until it has been used more widely.
 Tokens created with an experimental protocol may not be readable by a later
 version of this library or by other PASETO implementations.
 
@@ -32,9 +32,9 @@ from paseto.exceptions import PasetoExperimentalWarning
 from paseto.helpers import warn_at_caller
 
 EXPERIMENTAL_WARNING_MESSAGE = (
-    "paseto.experimental (PASETO v5/v6) is experimental: the PASETO v5/v6 "
-    "specification is not final, and this API and its token format may change "
-    "incompatibly in any release. Do not rely on it for long-lived tokens."
+    "paseto.experimental (PASETO v5/v6) is experimental: PASETO v5/v6 are new, "
+    "and this API and its token format may change incompatibly in any release. "
+    "Do not rely on it for long-lived tokens."
 )
 
 warn_at_caller(EXPERIMENTAL_WARNING_MESSAGE, PasetoExperimentalWarning)

@@ -1,12 +1,14 @@
 """
-Cross-check pypaseto against paragonie/paseto, the PHP reference
-implementation. Not run in CI: it needs Docker and network access.
+Cross-check pypaseto against paragonie/paseto and paragonie/paserk, the PHP
+reference implementations. Not run in CI: it needs Docker and network access.
 
     uv run python scripts/php_interop/run.py
 
-It runs paragonie/paseto in the official ``composer`` Docker image:
-1. PHP parses v3/v4 local/public tokens made by pypaseto's Builder;
-2. pypaseto's Parser parses tokens made by PHP's Builder.
+It runs them in the official ``composer`` Docker image, for v3 to v6:
+1. PHP parses local/public tokens made by pypaseto's Builder;
+2. pypaseto's Parser parses tokens made by PHP's Builder;
+3. each side reads the other's PASERKs: plain, wrapped and password-wrapped
+   keys, and key IDs (but not sealed keys).
 
 The inputs deliberately include ``/`` and non-ASCII text in the implicit
 assertions and footer: PHP's json_encode() escapes both, so implicit
@@ -20,18 +22,23 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 
 from Cryptodome.PublicKey import ECC
 
-from paseto import Builder, Parser
+from paseto import Builder, Parser, PasetoExperimentalWarning, paserk
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from paseto.keys.symmetric_key import SymmetricKey
 from paseto.protocols.v3 import ProtocolVersion3
 from paseto.protocols.v4 import ProtocolVersion4
 from paseto.rules import IssuedBy, ValidAt
 
-PHP_PACKAGE = "paragonie/paseto:^3.5"
+warnings.simplefilter("ignore", PasetoExperimentalWarning)
+from paseto.experimental.v5 import ProtocolVersion5  # noqa: E402
+from paseto.experimental.v6 import ProtocolVersion6  # noqa: E402
+
+PHP_PACKAGES = "paragonie/paseto:^4.0.1 paragonie/paserk:^3"
 COMPOSER_IMAGE = "composer:2"
 HERE = Path(__file__).resolve().parent
 
@@ -45,14 +52,20 @@ CLAIMS = {
     "path": "/a/b",
     "name": "José",
 }
-VERSIONS = {"v3": ProtocolVersion3, "v4": ProtocolVersion4}
+VERSIONS = {
+    "v3": ProtocolVersion3,
+    "v4": ProtocolVersion4,
+    "v5": ProtocolVersion5,
+    "v6": ProtocolVersion6,
+}
+PASSWORD = "correct horse/ü"  # noqa: S105
 
 
 def public_key_pem(public: AsymmetricPublicKey) -> bytes:
     if public.protocol is ProtocolVersion3:
         point = ECC.import_key(public.key, curve_name="P-384")
         return point.export_key(format="PEM").encode()
-    return public.key  # v4: raw 32-byte Ed25519 key
+    return public.key  # raw Ed25519 or ML-DSA key
 
 
 def python_tokens() -> list[dict]:
@@ -121,6 +134,64 @@ def check_php_tokens(path: Path) -> int:
     return failures
 
 
+def python_paserks() -> list[dict]:
+    out = []
+    for name, protocol in VERSIONS.items():
+        local = SymmetricKey.generate(protocol)
+        secret = AsymmetricSecretKey.generate(protocol)
+        public = secret.get_public_key()
+        wrapping = SymmetricKey.generate(protocol)
+        out.append(
+            {
+                "version": name,
+                "wrapping": wrapping.to_paserk(),
+                "local": local.to_paserk(),
+                "secret": secret.to_paserk(),
+                "public": public.to_paserk(),
+                "lid": local.paserk_id(),
+                "sid": secret.paserk_id(),
+                "pid": public.paserk_id(),
+                "local-wrap": paserk.wrap(local, wrapping),
+                "secret-wrap": paserk.wrap(secret, wrapping),
+                "local-pw": paserk.password_wrap(local, PASSWORD),
+                "secret-pw": paserk.password_wrap(secret, PASSWORD),
+            }
+        )
+    return out
+
+
+def check_php_paserks(path: Path) -> int:
+    failures = 0
+    for p in json.loads(path.read_text()):
+        protocol = VERSIONS[p["version"]]
+
+        def keys(p=p, protocol=protocol):
+            wrapping = SymmetricKey.from_paserk(p["wrapping"], protocol)
+            local = SymmetricKey.from_paserk(p["local"], protocol)
+            secret = AsymmetricSecretKey.from_paserk(p["secret"], protocol)
+            public = AsymmetricPublicKey.from_paserk(p["public"], protocol)
+            yield "public", secret.get_public_key().to_paserk(), p["public"]
+            yield "lid", local.paserk_id(), p["lid"]
+            yield "sid", secret.paserk_id(), p["sid"]
+            yield "pid", public.paserk_id(), p["pid"]
+            for kind in ("local", "secret"):
+                key = paserk.unwrap(p[f"{kind}-wrap"], wrapping)
+                yield f"{kind}-wrap", key.to_paserk(), p[kind]
+                key = paserk.password_unwrap(p[f"{kind}-pw"], PASSWORD, protocol)
+                yield f"{kind}-pw", key.to_paserk(), p[kind]
+
+        label = f"pypaseto read PHP k{p['version'][1:]}"
+        try:
+            for kind, actual, expected in keys():
+                ok = actual == expected
+                print(f"{'ok  ' if ok else 'FAIL'} {label}.{kind}")
+                failures += not ok
+        except Exception as e:  # noqa: BLE001 - report every version
+            failures += 1
+            print(f"FAIL {label}: {type(e).__name__}: {e}")
+    return failures
+
+
 def main() -> int:
     docker = shutil.which("docker")
     if docker is None:
@@ -131,6 +202,8 @@ def main() -> int:
         (work / "interop.php").write_text((HERE / "interop.php").read_text())
         cases = {
             "python_tokens": python_tokens(),
+            "python_paserks": python_paserks(),
+            "password": PASSWORD,
             "implicit_assertions": IMPLICIT,
             "footer": FOOTER,
             "claims": CLAIMS,
@@ -141,8 +214,8 @@ def main() -> int:
             # image doesn't include; build it with the image's own helper.
             "apk add -q --no-cache gmp-dev $PHPIZE_DEPS >/dev/null && "
             "docker-php-ext-install -j2 gmp >/dev/null 2>&1 && "
-            f"composer require -q --no-interaction {PHP_PACKAGE} && "
-            "composer show paragonie/paseto | grep -E '^versions' && "
+            f"composer require -q --no-interaction {PHP_PACKAGES} && "
+            "composer show 'paragonie/pase*' && "
             "php interop.php /app"
         )
         php = subprocess.run(  # noqa: S603
@@ -167,6 +240,12 @@ def main() -> int:
             failures += check_php_tokens(php_tokens)
         else:
             print("FAIL PHP produced no tokens")
+            failures += 1
+        php_paserks = work / "php_paserks.json"
+        if php_paserks.exists():
+            failures += check_php_paserks(php_paserks)
+        else:
+            print("FAIL PHP produced no PASERKs")
             failures += 1
     print("interop OK" if not failures else "interop FAILED")
     return 1 if failures else 0

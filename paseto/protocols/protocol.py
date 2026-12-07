@@ -18,6 +18,9 @@ class Protocol:
     sign_size: ClassVar[int]
     header: ClassVar[bytes]
     supports_implicit_assertions: ClassVar[bool] = False
+    # reject JSON claims and footers with duplicate keys, as the spec requires;
+    # v2-v4 accepted them before it did, and will until pypaseto 4.0
+    _unique_json_keys: ClassVar[bool] = False
     # the PASERK version of this protocol's keys, such as "k4"
     _paserk_version: ClassVar[str | None] = None
 

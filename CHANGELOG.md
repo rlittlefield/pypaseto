@@ -13,6 +13,12 @@ follows [Semantic Versioning](https://semver.org/).
   published, and v4 isn't deprecated. See
   [which version to use](https://pypaseto.readthedocs.io/en/latest/#signed-tokens-and-256-bit-curves).
   The v2 deprecation warning gives the same advice.
+- Experimental v5 and v6 tokens whose JSON claims or footer have duplicate keys
+  are rejected, as the PASETO specification requires. v2, v3 and v4 still
+  accept them, using the last value, and will reject them in 4.0.
+- The documentation no longer calls the v5 and v6 specifications drafts: they
+  were released in PASETO 1.1 and PASERK 1.1. pypaseto's support for them is
+  still experimental.
 
 ### Added
 - PASERK for the experimental v5 and v6 keys (`k5` and `k6`): every type
