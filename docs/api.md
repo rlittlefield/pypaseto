@@ -64,6 +64,12 @@ See [PASERK keys](paserk.md) for an overview.
 .. autofunction:: paseto.paserk.password_unwrap
 .. autofunction:: paseto.paserk.seal
 .. autofunction:: paseto.paserk.unseal
+
+.. autoclass:: paseto.experimental.sealing.SealingSecretKey
+   :members:
+
+.. autoclass:: paseto.experimental.sealing.SealingPublicKey
+   :members:
 ```
 
 ## Protocol versions

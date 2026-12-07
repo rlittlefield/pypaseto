@@ -27,7 +27,7 @@ If the same people create and verify your tokens, prefer `local`.
 | **v4** | XChaCha20 + BLAKE2b-MAC | Ed25519 | yes | **Recommended for `local`** |
 | **v3** | AES-256-CTR + HMAC-SHA384 | ECDSA P-384 | yes | **Recommended for `public`** |
 | v2 | XChaCha20-Poly1305 | Ed25519 | yes | Deprecated; emits a `DeprecationWarning` |
-| v5, v6 | as v3 / v4 | ML-DSA (post-quantum) | all but `seal` | [Experimental](experimental.md) |
+| v5, v6 | as v3 / v4 | ML-DSA (post-quantum) | yes | [Experimental](experimental.md) |
 
 v2 is deprecated by the PASETO specification, and support for it will be
 removed in a future major release. v1 isn't supported.

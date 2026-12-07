@@ -7,8 +7,8 @@ reference implementations. Not run in CI: it needs Docker and network access.
 It runs them in the official ``composer`` Docker image, for v3 to v6:
 1. PHP parses local/public tokens made by pypaseto's Builder;
 2. pypaseto's Parser parses tokens made by PHP's Builder;
-3. each side reads the other's PASERKs: plain, wrapped and password-wrapped
-   keys, and key IDs (but not sealed keys).
+3. each side reads the other's PASERKs: plain, wrapped, password-wrapped and
+   sealed keys, and key IDs.
 
 The inputs deliberately include ``/`` and non-ASCII text in the implicit
 assertions and footer: PHP's json_encode() escapes both, so implicit
@@ -35,6 +35,7 @@ from paseto.protocols.v4 import ProtocolVersion4
 from paseto.rules import IssuedBy, ValidAt
 
 warnings.simplefilter("ignore", PasetoExperimentalWarning)
+from paseto.experimental.sealing import SealingSecretKey  # noqa: E402
 from paseto.experimental.v5 import ProtocolVersion5  # noqa: E402
 from paseto.experimental.v6 import ProtocolVersion6  # noqa: E402
 
@@ -58,6 +59,12 @@ VERSIONS = {
     "v5": ProtocolVersion5,
     "v6": ProtocolVersion6,
 }
+SEALING_KEYS = {
+    "v3": AsymmetricSecretKey,
+    "v4": AsymmetricSecretKey,
+    "v5": SealingSecretKey,
+    "v6": SealingSecretKey,
+}
 PASSWORD = "correct horse/ü"  # noqa: S105
 
 
@@ -66,6 +73,13 @@ def public_key_pem(public: AsymmetricPublicKey) -> bytes:
         point = ECC.import_key(public.key, curve_name="P-384")
         return point.export_key(format="PEM").encode()
     return public.key  # raw Ed25519 or ML-DSA key
+
+
+def sealing_key_for_php(key: AsymmetricSecretKey | SealingSecretKey) -> bytes:
+    if key.protocol is ProtocolVersion3:
+        # PHP only loads the older "EC PRIVATE KEY" PEM, not PKCS#8
+        return key.ecc_key.export_key(format="PEM", use_pkcs8=False).encode()
+    return key.key
 
 
 def python_tokens() -> list[dict]:
@@ -141,6 +155,7 @@ def python_paserks() -> list[dict]:
         secret = AsymmetricSecretKey.generate(protocol)
         public = secret.get_public_key()
         wrapping = SymmetricKey.generate(protocol)
+        sealing = SEALING_KEYS[name].generate(protocol)
         out.append(
             {
                 "version": name,
@@ -155,6 +170,8 @@ def python_paserks() -> list[dict]:
                 "secret-wrap": paserk.wrap(secret, wrapping),
                 "local-pw": paserk.password_wrap(local, PASSWORD),
                 "secret-pw": paserk.password_wrap(secret, PASSWORD),
+                "sealing_key_hex": sealing_key_for_php(sealing).hex(),
+                "seal": paserk.seal(local, sealing.get_public_key()),
             }
         )
     return out
@@ -179,6 +196,9 @@ def check_php_paserks(path: Path) -> int:
                 yield f"{kind}-wrap", key.to_paserk(), p[kind]
                 key = paserk.password_unwrap(p[f"{kind}-pw"], PASSWORD, protocol)
                 yield f"{kind}-pw", key.to_paserk(), p[kind]
+            sealing_class = SEALING_KEYS[p["version"]]
+            sealing = sealing_class(bytes.fromhex(p["sealing_key_hex"]), protocol)
+            yield "seal", paserk.unseal(p["seal"], sealing).to_paserk(), p["local"]
 
         label = f"pypaseto read PHP k{p['version'][1:]}"
         try:

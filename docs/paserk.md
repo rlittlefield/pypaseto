@@ -2,8 +2,8 @@
 
 [PASERK](https://github.com/paseto-standard/paserk) is the standard string
 format for PASETO keys, shared with other PASETO libraries. pypaseto supports
-every type for v2, v3 and v4, and every type except `seal` for the
-[experimental](experimental.md) v5 and v6. The `k5` and `k6` formats may change
+every type for v2, v3 and v4, and for the [experimental](experimental.md) v5
+and v6. The `k5` and `k6` formats may change
 in any release, so don't make one your only copy of a key.
 
 | Type | What it is | Safe in a footer? |
@@ -92,7 +92,8 @@ v3_local_key = paserk.unseal(sealed, secret_key)
 ```
 
 This uses v3 because v4 seals with X25519, a 256-bit curve. See
-[which version to use](index.md#signed-tokens-and-256-bit-curves).
+[which version to use](index.md#signed-tokens-and-256-bit-curves). v5 and v6
+need [separate sealing keys](experimental.md#sealing-keys).
 
 ## Other key formats
 

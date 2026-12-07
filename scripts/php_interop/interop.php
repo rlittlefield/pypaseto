@@ -5,7 +5,8 @@ declare(strict_types=1);
 require __DIR__ . '/vendor/autoload.php';
 
 use ParagonIE\HiddenString\HiddenString;
-use ParagonIE\Paserk\Types\{Lid, Local, LocalPW, LocalWrap, Pid, PublicType, SecretPW, SecretType, SecretWrap, Sid};
+use ParagonIE\Paserk\Operations\Key\SealingSecretKey;
+use ParagonIE\Paserk\Types\{Lid, Local, LocalPW, LocalWrap, Pid, PublicType, Seal, SecretPW, SecretType, SecretWrap, Sid};
 use ParagonIE\Paseto\{Builder, Parser, ProtocolCollection};
 use ParagonIE\Paseto\Keys\{AsymmetricPublicKey, AsymmetricSecretKey, SymmetricKey};
 use ParagonIE\Paseto\Protocol\{Version3, Version4, Version5, Version6};
@@ -85,6 +86,7 @@ foreach ($cases['python_paserks'] as $p) {
             'secret-wrap' => [$secretType->encode(SecretWrap::initWithKey($wrapping)->decode($p['secret-wrap'])), $p['secret']],
             'local-pw' => [$localType->encode((new LocalPW($password, [], $v))->decode($p['local-pw'])), $p['local']],
             'secret-pw' => [$secretType->encode((new SecretPW($password, [], $v))->decode($p['secret-pw'])), $p['secret']],
+            'seal' => [$localType->encode(Seal::fromSecretKey(new SealingSecretKey(hex2bin($p['sealing_key_hex']), $v))->decode($p['seal'])), $p['local']],
         ];
         foreach ($results as $kind => [$actual, $expected]) {
             $ok = $actual === $expected;
@@ -103,10 +105,11 @@ foreach ($versions as $name => $v) {
     $local = SymmetricKey::generate($v);
     // Reloaded because a generated v3 key holds a PEM, which paragonie/paserk
     // 3.0.0's SecretPW encrypts as is. The spec requires the 48-byte scalar,
-    // so pypaseto rejects that.
+    // so pypaseto rejects that: https://github.com/paragonie/paserk-php/issues/19
     $secretType = new SecretType($v);
     $secret = $secretType->decode($secretType->encode(AsymmetricSecretKey::generate($v)));
     $public = $secret->getPublicKey();
+    $sealing = SealingSecretKey::generate($v);
     $out[] = [
         'version' => $name,
         'wrapping' => (new Local($v))->encode($wrapping),
@@ -120,6 +123,8 @@ foreach ($versions as $name => $v) {
         'secret-wrap' => SecretWrap::initWithKey($wrapping)->encode($secret),
         'local-pw' => (new LocalPW($password, [], $v))->encode($local),
         'secret-pw' => (new SecretPW($password, [], $v))->encode($secret),
+        'sealing_key_hex' => bin2hex($sealing->raw()),
+        'seal' => Seal::fromSecretKey($sealing)->encode($local),
     ];
 }
 file_put_contents("$dir/php_paserks.json", json_encode($out));
