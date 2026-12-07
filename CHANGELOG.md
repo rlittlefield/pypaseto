@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-07
+
 ### Changed
 - The documentation now recommends v3 for `public` tokens and sealed keys, and
   v4 for `local` tokens. v4's Ed25519 and X25519 use a 256-bit curve, and the
@@ -181,7 +183,8 @@ if you're upgrading from 2.x, read them, including the breaking changes.
 - Adding support for python 3.11 and 3.12
 - Dependency updates for pendulum, pysodium, pycryptodomex
 
-[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/rlittlefield/pypaseto/compare/v3.3.0...HEAD
+[3.3.0]: https://github.com/rlittlefield/pypaseto/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/rlittlefield/pypaseto/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/rlittlefield/pypaseto/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/rlittlefield/pypaseto/compare/v3.0.0...v3.0.1

@@ -1,6 +1,6 @@
 [project]
 name = "paseto"
-version = "3.2.0"
+version = "3.3.0"
 description = "Platform-Agnostic Security Tokens for Python (PASETO)"
 authors = [{ name = "Ryan Littlefield", email = "ryan@ryanlittlefield.com" }]
 license = "MIT"
