@@ -30,4 +30,4 @@ sdist carry signed build provenance:
 - On GitHub, as artifact attestations. Verify a downloaded file with the
   GitHub CLI:
 
-      gh attestation verify paseto-3.2.0-py3-none-any.whl --repo rlittlefield/pypaseto
+      gh attestation verify paseto-3.3.0-py3-none-any.whl --repo rlittlefield/pypaseto
