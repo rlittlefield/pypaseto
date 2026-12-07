@@ -30,6 +30,7 @@ from .exceptions import PasetoException
 _PIE_ENCRYPT, _PIE_AUTH = b"\x80", b"\x81"
 _PBKW_ENCRYPT, _PBKW_AUTH = b"\xff", b"\xfe"
 _PKE_ENCRYPT, _PKE_AUTH = b"\x01", b"\x02"
+_PKE_V6_ENCRYPT, _PKE_V6_AUTH, _PKE_V6_NONCE = b"\x03", b"\x04", b"\xff"
 
 
 def _aes_ctr(key: bytes, counter_block: bytes, data: bytes) -> bytes:
@@ -224,6 +225,59 @@ def pbkw_unwrap_v4(
 
 
 # -- PKE: seal a local key to a public key ------------------------------------
+#
+# xk is the shared secret, epk the ephemeral public key (the KEM ciphertext in
+# k5 and k6), and pk the recipient's public key.
+
+
+def pke_encrypt_v3(
+    header: bytes, plaintext: bytes, xk: bytes, epk: bytes, pk: bytes
+) -> bytes:
+    """k3 and k5."""
+    material = header + xk + epk + pk
+    tmp = hashlib.sha384(_PKE_ENCRYPT + material).digest()
+    auth_key = hashlib.sha384(_PKE_AUTH + material).digest()
+    edk = _aes_ctr(tmp[:32], tmp[32:], plaintext)
+    tag = _hmac_sha384(auth_key, header + epk + edk)
+    return tag + epk + edk
+
+
+def pke_decrypt_v3(
+    header: bytes, tag: bytes, edk: bytes, xk: bytes, epk: bytes, pk: bytes
+) -> bytes:
+    """k3 and k5."""
+    material = header + xk + epk + pk
+    auth_key = hashlib.sha384(_PKE_AUTH + material).digest()
+    _check_tag(_hmac_sha384(auth_key, header + epk + edk), tag, "sealed key tag")
+    tmp = hashlib.sha384(_PKE_ENCRYPT + material).digest()
+    return _aes_ctr(tmp[:32], tmp[32:], edk)
+
+
+def _pke_v6_keys(
+    header: bytes, xk: bytes, xc: bytes, pk: bytes
+) -> tuple[bytes, bytes, bytes]:
+    material = header + xk + xc + pk
+    encryption_key = _crypto.generichash(_PKE_V6_ENCRYPT + material)
+    auth_key = _crypto.generichash(_PKE_V6_AUTH + material)
+    nonce = _crypto.generichash(_PKE_V6_NONCE + xc + pk, outlen=24)
+    return encryption_key, auth_key, nonce
+
+
+def pke_encrypt_v6(
+    header: bytes, plaintext: bytes, xk: bytes, xc: bytes, pk: bytes
+) -> bytes:
+    encryption_key, auth_key, nonce = _pke_v6_keys(header, xk, xc, pk)
+    edk = _crypto.xchacha20_xor(plaintext, nonce, encryption_key)
+    tag = _crypto.generichash(header + xc + edk, auth_key)
+    return tag + xc + edk
+
+
+def pke_decrypt_v6(
+    header: bytes, tag: bytes, edk: bytes, xk: bytes, xc: bytes, pk: bytes
+) -> bytes:
+    encryption_key, auth_key, nonce = _pke_v6_keys(header, xk, xc, pk)
+    _check_tag(_crypto.generichash(header + xc + edk, auth_key), tag, "sealed key tag")
+    return _crypto.xchacha20_xor(edk, nonce, encryption_key)
 
 
 def _compressed(key: EccKey) -> bytes:
@@ -242,14 +296,10 @@ def _ecdh(private: EccKey, public: EccKey) -> bytes:
 def seal_v3(header: bytes, plaintext: bytes, recipient_public: bytes) -> bytes:
     pk = ECC.import_key(recipient_public, curve_name="P-384")
     ephemeral = ECC.generate(curve="P-384")
-    epk = _compressed(ephemeral)
     xk = _ecdh(ephemeral, pk)
-    material = header + xk + epk + recipient_public
-    tmp = hashlib.sha384(_PKE_ENCRYPT + material).digest()
-    auth_key = hashlib.sha384(_PKE_AUTH + material).digest()
-    edk = _aes_ctr(tmp[:32], tmp[32:], plaintext)
-    tag = _hmac_sha384(auth_key, header + epk + edk)
-    return tag + epk + edk
+    return pke_encrypt_v3(
+        header, plaintext, xk, _compressed(ephemeral), recipient_public
+    )
 
 
 def unseal_v3(header: bytes, data: bytes, recipient_secret: EccKey) -> bytes:
@@ -260,13 +310,8 @@ def unseal_v3(header: bytes, data: bytes, recipient_secret: EccKey) -> bytes:
         ephemeral = ECC.import_key(epk, curve_name="P-384")
     except ValueError as e:
         raise PasetoException("invalid sealed key") from e
-    pk = _compressed(recipient_secret)
     xk = _ecdh(recipient_secret, ephemeral)
-    material = header + xk + epk + pk
-    auth_key = hashlib.sha384(_PKE_AUTH + material).digest()
-    _check_tag(_hmac_sha384(auth_key, header + epk + edk), tag, "sealed key tag")
-    tmp = hashlib.sha384(_PKE_ENCRYPT + material).digest()
-    return _aes_ctr(tmp[:32], tmp[32:], edk)
+    return pke_decrypt_v3(header, tag, edk, xk, epk, _compressed(recipient_secret))
 
 
 def _x25519(secret: bytes, public: bytes) -> bytes:

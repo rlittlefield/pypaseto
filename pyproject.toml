@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# ML-DSA for the experimental PASETO v5/v6 public tokens (paseto.experimental)
+# ML-DSA and ML-KEM for PASETO v5/v6 public tokens and sealed keys (paseto.experimental)
 experimental = ["cryptography>=48"]
 
 [project.urls]

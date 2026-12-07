@@ -21,9 +21,11 @@ follows [Semantic Versioning](https://semver.org/).
   still experimental.
 
 ### Added
-- PASERK for the experimental v5 and v6 keys (`k5` and `k6`): every type
-  except `seal`. Key rings now give these keys a default `kid`. Tested against
-  all official vectors for these types.
+- PASERK for the experimental v5 and v6 keys (`k5` and `k6`), tested against
+  all official vectors. Key rings now give these keys a default `kid`.
+- `paseto.experimental.sealing`, with the separate `SealingSecretKey` and
+  `SealingPublicKey` that v5 and v6 need for `paserk.seal()` and
+  `paserk.unseal()`: ML-KEM-1024 for v5, and X-Wing for v6.
 - The experimental v5 and v6 protocols are tested against the official PASETO
   test vectors, published on 2026-12-05. All of them pass without changes to
   the library.

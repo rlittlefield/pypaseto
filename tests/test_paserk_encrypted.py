@@ -8,6 +8,7 @@ import pytest
 
 from paseto import Builder, paserk
 from paseto.exceptions import InvalidVersionException, PasetoException
+from paseto.experimental.sealing import SealingPublicKey, SealingSecretKey
 from paseto.experimental.v5 import ProtocolVersion5
 from paseto.experimental.v6 import ProtocolVersion6
 from paseto.keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
@@ -114,9 +115,12 @@ def test_password_vectors(version, case):
 @pytest.mark.parametrize(("version", "case"), list(load("seal")))
 def test_seal_vectors(version, case):
     protocol = PROTOCOLS[version]
+    secret_class, public_class = AsymmetricSecretKey, AsymmetricPublicKey
+    if version in ("k5", "k6"):
+        secret_class, public_class = SealingSecretKey, SealingPublicKey
 
     def secret_key():
-        return AsymmetricSecretKey(key_bytes(case["sealing-secret-key"]), protocol)
+        return secret_class(key_bytes(case["sealing-secret-key"]), protocol)
 
     if case["expect-fail"]:
         # (one wrong-version case gives a key of the other version too)
@@ -124,7 +128,7 @@ def test_seal_vectors(version, case):
             paserk.unseal(case["paserk"], secret_key())
         return
     secret_key = secret_key()
-    public_key = AsymmetricPublicKey(key_bytes(case["sealing-public-key"]), protocol)
+    public_key = public_class(key_bytes(case["sealing-public-key"]), protocol)
     assert raw(secret_key.get_public_key()) == raw(public_key)
     key = paserk.unseal(case["paserk"], secret_key)
     assert key.key == bytes.fromhex(case["unsealed"])
@@ -320,16 +324,6 @@ def test_deserialize_points_to_the_right_function():
     public = AsymmetricSecretKey.generate(protocol=ProtocolVersion4).get_public_key()
     with pytest.raises(PasetoException, match=r"unseal\(\)"):
         paserk.deserialize(paserk.seal(key, public), ProtocolVersion4)
-
-
-@pytest.mark.parametrize("protocol", [ProtocolVersion5, ProtocolVersion6])
-def test_sealing_unsupported_for_v5_and_v6(protocol):
-    key = SymmetricKey.generate(protocol)
-    secret = AsymmetricSecretKey.generate(protocol)
-    with pytest.raises(InvalidVersionException, match="sealing isn't supported"):
-        paserk.seal(key, secret.get_public_key())
-    with pytest.raises(InvalidVersionException, match="sealing isn't supported"):
-        paserk.unseal("k5.seal.AAAA", secret)
 
 
 # -- password cost limits --------------------------------------------------------

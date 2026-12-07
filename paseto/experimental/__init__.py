@@ -13,8 +13,10 @@ Currently available:
   ``v5.local`` (AES-256-CTR + HMAC-SHA384) and ``v5.public`` (ML-DSA-87).
 * ``paseto.experimental.v6`` -- PASETO v6 ("Sodium post-quantum"):
   ``v6.local`` (XChaCha20 + BLAKE2b-MAC) and ``v6.public`` (ML-DSA-44).
+* ``paseto.experimental.sealing`` -- keys for sealing v5 and v6 local keys
+  (``k5.seal`` and ``k6.seal``).
 
-``public`` tokens need the optional ML-DSA dependency::
+``public`` tokens and sealed keys need an optional dependency::
 
     pip install "paseto[experimental]"
 

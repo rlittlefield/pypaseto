@@ -6,8 +6,8 @@ following the PASERK specification (https://github.com/paseto-standard/paserk)
 and paragonie/paserk-php, its reference implementation.
 
 Supported for PASETO v2, v3 and v4 (``k2``, ``k3``, ``k4``), and for the
-experimental v5 and v6 (``k5``, ``k6``) except for ``seal``. Like the rest of
-v5 and v6, ``k5`` and ``k6`` are exempt from semantic versioning.
+experimental v5 and v6 (``k5``, ``k6``). Like the rest of v5 and v6, ``k5`` and
+``k6`` are exempt from semantic versioning.
 
 =================== ============================================ =================
 Type                What                                         Safe in a footer?
@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from typing import TYPE_CHECKING, Literal
 
 from . import _crypto, _paserk_ops
 from .exceptions import InvalidVersionException, PasetoException
@@ -45,6 +46,9 @@ from .keys.asymmetric_key import AsymmetricPublicKey, AsymmetricSecretKey
 from .keys.symmetric_key import SymmetricKey
 from .protocols.protocol import Protocol
 from .protocols.v2 import _warn_deprecated
+
+if TYPE_CHECKING:
+    from .experimental.sealing import SealingPublicKey, SealingSecretKey
 
 __all__ = [
     "deserialize",
@@ -74,6 +78,8 @@ _LENGTHS: dict[str, dict[str, int]] = {
 # BLAKE2b and Argon2id.
 _NIST = ("k3", "k5")
 _ED25519 = ("k2", "k4")
+# ML-DSA keys can only sign, so these seal to separate KEM keys.
+_SEPARATE_SEALING_KEYS = ("k5", "k6")
 
 _ID_TYPES = {"local": "lid", "public": "pid", "secret": "sid"}
 _ENCRYPTED = {
@@ -366,54 +372,80 @@ def password_unwrap(
     return _plaintext_key(version, key_type, plaintext, protocol)
 
 
-def _sealing_version(protocol: type[Protocol]) -> str:
+def _sealing_version(key: object, kind: Literal["Public", "Secret"]) -> str:
+    """
+    Check that ``key`` is the right class to seal to (or unseal with) for its
+    version, and return the version.
+    """
+    protocol = getattr(key, "protocol", None)
+    if protocol is None:
+        raise TypeError(f"expected an Asymmetric{kind}Key, or a Sealing{kind}Key")
     version = _version(protocol)
-    if version in ("k5", "k6"):
-        # These seal to separate KEM keys, not to ML-DSA signing keys.
-        raise InvalidVersionException(
-            f"sealing isn't supported for {protocol.header.decode()} keys"
+    expected: type
+    if version in _SEPARATE_SEALING_KEYS:
+        # Imported here because paseto.experimental warns when it's imported.
+        # Anyone with a v5/v6 key has already imported it.
+        from .experimental import sealing
+
+        expected = getattr(sealing, f"Sealing{kind}Key")
+    else:
+        expected = AsymmetricPublicKey if kind == "Public" else AsymmetricSecretKey
+    if not isinstance(key, expected):
+        raise TypeError(
+            f"{protocol.header.decode()} keys are "
+            f"{'sealed to' if kind == 'Public' else 'unsealed with'} "
+            f"{'a' if version in _SEPARATE_SEALING_KEYS else 'an'} "
+            f"{expected.__name__}, not {type(key).__name__}"
         )
     return version
 
 
-def seal(key: SymmetricKey, public_key: AsymmetricPublicKey) -> str:
+def seal(key: SymmetricKey, public_key: AsymmetricPublicKey | SealingPublicKey) -> str:
     """
     Encrypt the local ``key`` to ``public_key`` (``k4.seal.…``): only the
     holder of the matching secret key can recover it, with ``unseal()``.
-    Both keys must be for the same version. Not supported for v5/v6.
+    Both keys must be for the same version.
+
+    v5 and v6 can't seal to signing keys: use a
+    ``paseto.experimental.sealing.SealingPublicKey``.
     """
     if not isinstance(key, SymmetricKey):
         raise TypeError("only local keys (SymmetricKey) can be sealed")
-    if not isinstance(public_key, AsymmetricPublicKey):
-        raise TypeError("keys are sealed to an AsymmetricPublicKey")
-    version = _sealing_version(public_key.protocol)
+    version = _sealing_version(public_key, "Public")
     if key.protocol is not public_key.protocol:
         raise InvalidVersionException(
             "the key and the public key must be for the same version"
         )
     plaintext = b64decode(serialize(key).split(".", 2)[2])  # validates the key
-    recipient = b64decode(serialize(public_key).split(".", 2)[2])
     header = f"{version}.seal."
-    op = _paserk_ops.seal_v3 if version == "k3" else _paserk_ops.seal_v4
-    data = op(header.encode(), plaintext, recipient)
+    if isinstance(public_key, AsymmetricPublicKey):
+        recipient = b64decode(serialize(public_key).split(".", 2)[2])
+        op = _paserk_ops.seal_v3 if version == "k3" else _paserk_ops.seal_v4
+        data = op(header.encode(), plaintext, recipient)
+    else:
+        data = public_key._seal(header.encode(), plaintext)
     return header + b64encode(data).decode()
 
 
-def unseal(paserk: str, secret_key: AsymmetricSecretKey) -> SymmetricKey:
+def unseal(
+    paserk: str, secret_key: AsymmetricSecretKey | SealingSecretKey
+) -> SymmetricKey:
     """
     Decrypt a ``seal`` PASERK with the secret key matching the public key it
-    was sealed to. The PASERK must be for the secret key's version.
+    was sealed to: a ``paseto.experimental.sealing.SealingSecretKey`` for v5
+    and v6. The PASERK must be for the secret key's version.
     """
-    if not isinstance(secret_key, AsymmetricSecretKey):
-        raise TypeError("sealed keys are opened with an AsymmetricSecretKey")
-    version = _sealing_version(secret_key.protocol)
+    version = _sealing_version(secret_key, "Secret")
     _, data = _split_encrypted(paserk, version, "seal")
     header = f"{version}.seal.".encode()
-    raw = b64decode(serialize(secret_key).split(".", 2)[2])  # validates the key
     plaintext: bytes
-    if version == "k3":
-        plaintext = _paserk_ops.unseal_v3(header, data, secret_key.ecc_key)
+    if not isinstance(secret_key, AsymmetricSecretKey):
+        plaintext = secret_key._unseal(header, data)
     else:
-        plaintext = _paserk_ops.unseal_v4(header, data, raw)
+        raw = b64decode(serialize(secret_key).split(".", 2)[2])  # validates the key
+        if version == "k3":
+            plaintext = _paserk_ops.unseal_v3(header, data, secret_key.ecc_key)
+        else:
+            plaintext = _paserk_ops.unseal_v4(header, data, raw)
     _check_length(version, "local", plaintext)
     return SymmetricKey(plaintext, secret_key.protocol)
