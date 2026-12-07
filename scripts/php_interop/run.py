@@ -208,21 +208,21 @@ def main() -> int:
             "footer": FOOTER,
             "claims": CLAIMS,
         }
-        (work / "cases.json").write_text(json.dumps(cases))
         command = (
             # paragonie/paseto needs PHP's gmp extension, which the composer
             # image doesn't include; build it with the image's own helper.
-            "apk add -q --no-cache gmp-dev $PHPIZE_DEPS >/dev/null && "
+            "{ apk add -q --no-cache gmp-dev $PHPIZE_DEPS >/dev/null && "
             "docker-php-ext-install -j2 gmp >/dev/null 2>&1 && "
             f"composer require -q --no-interaction {PHP_PACKAGES} && "
-            "composer show 'paragonie/pase*' && "
-            "php interop.php /app"
+            "composer show 'paragonie/pase*'; } </dev/null && "
+            "php interop.php /app"  # reads the cases from stdin
         )
         php = subprocess.run(  # noqa: S603
             [
                 docker,
                 "run",
                 "--rm",
+                "-i",
                 "-v",
                 f"{work}:/app",
                 "-w",
@@ -232,6 +232,7 @@ def main() -> int:
                 "-c",
                 command,
             ],
+            input=json.dumps(cases).encode(),
             check=False,
         )
         failures = int(php.returncode != 0)

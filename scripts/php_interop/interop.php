@@ -12,7 +12,7 @@ use ParagonIE\Paseto\Protocol\{Version3, Version4, Version5, Version6};
 use ParagonIE\Paseto\Rules\{IssuedBy, ValidAt};
 
 $dir = $argv[1];
-$cases = json_decode(file_get_contents("$dir/cases.json"), true);
+$cases = json_decode(file_get_contents('php://stdin'), true);
 $versions = ['v3' => new Version3, 'v4' => new Version4, 'v5' => new Version5, 'v6' => new Version6];
 $allowed = array_map(fn ($v) => new ProtocolCollection($v), $versions);
 $failures = 0;
