@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb: installs uv if missing and syncs .venv from uv.lock with
+# the dev and docs groups, so `uv run pytest`, ruff, mypy and sphinx work offline.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() { echo "==> $1"; SECONDS=0; }
+done_step() { echo "    done in ${SECONDS}s"; }
+
+if ! command -v uv >/dev/null 2>&1; then
+  step "Installing uv"
+  curl --compressed -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh
+  export PATH="$HOME/.local/bin:$PATH"
+  done_step
+fi
+
+step "Syncing .venv from uv.lock (all groups)"
+uv sync --locked --all-groups
+done_step
